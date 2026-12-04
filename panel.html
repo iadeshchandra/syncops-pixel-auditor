@@ -1,0 +1,145 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>SyncOps Pixel Auditor — Panel</title>
+  <link rel="stylesheet" href="panel.css">
+</head>
+<body>
+  <header class="brandbar">
+    <svg class="mark" width="30" height="30" viewBox="0 0 48 48" aria-hidden="true">
+      <rect x="1.5" y="1.5" width="45" height="45" rx="11" fill="#020617" stroke="#34d399" stroke-opacity="0.45" stroke-width="2"/>
+      <polyline points="7,27 17,27 21,15 27,36 31,27 41,27" fill="none" stroke="#34d399" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round"/>
+    </svg>
+    <div class="brandtext">
+      <h1>SyncOps Pixel Auditor</h1>
+      <p class="tagline">The full workspace — tracking health &amp; site stack</p>
+    </div>
+    <button id="themeToggle" class="theme-toggle" type="button" aria-label="Toggle dark mode" title="Switch to dark mode">☾</button>
+  </header>
+
+  <main>
+    <div id="panelReminderBanner" class="reminder-banner" hidden></div>
+    <p id="panelHostLine" class="host"></p>
+    <div class="panel-actions">
+      <button id="panelAuditBtn" class="btn primary" type="button">Run audit on this tab</button>
+      <button id="panelLastBtn" class="btn secondary" type="button" hidden>Show last audit</button>
+    </div>
+    <p id="panelStatus" class="status" role="status"></p>
+
+    <section id="panelResults" hidden>
+      <div id="panelSummary" class="summary-card"></div>
+
+      <h2 class="group-title found-title">Tracking — found</h2>
+      <div id="panelFoundList" class="rows"></div>
+
+      <h2 class="group-title missing-title">Tracking — core channels not found</h2>
+      <div id="panelMissingList" class="rows"></div>
+
+      <div id="panelGtm" class="gtm-row"></div>
+
+      <div id="panelExtraSection" hidden>
+        <h2 class="group-title">Also found on this page</h2>
+        <div id="panelExtraTags"></div>
+      </div>
+
+      <div id="panelUnidentifiedSection" hidden>
+        <h2 class="group-title">Unidentified third-party scripts</h2>
+        <p class="unid-note">Loaded by this page, but not in our signature library — we list the host, we never guess what they are.</p>
+        <div id="panelUnidentifiedList" class="unid-list"></div>
+      </div>
+
+      <h2 class="group-title">Tech stack</h2>
+      <p id="panelStackMeta" class="stack-meta"></p>
+      <div id="panelStack"></div>
+      <p class="q-note">Confidence is evidence strength — the signals that actually fired on this page — never a health grade. Absence here means "not seen on this page", never "not installed". Versions are best-effort leads.</p>
+
+      <h2 class="group-title">Payload quality</h2>
+      <p id="panelPayloadEmpty" class="q-empty" hidden>Purchase and checkout payloads look complete on this page.</p>
+      <div id="panelPayload" class="rows"></div>
+      <p class="q-note">Checked only against events actually observed on this page — an event that never fired here was not judged.</p>
+
+      <h2 class="group-title">Consent — what the page told the tags</h2>
+      <div id="panelConsent" class="rows"></div>
+      <div id="panelConsentNotes" class="q-notes"></div>
+      <p class="q-note">Decoded from the consent signals on this page's own Google requests. A denied state with cookieless pings is legal by design — it is reported as seen, not judged.</p>
+
+      <h2 class="group-title">Dedup readiness</h2>
+      <div id="panelDedup" class="rows"></div>
+      <p class="q-note">An event_id on the browser event is only half of deduplication — it does not prove a matching server event exists. Only the platform's own test tools can confirm the server twin.</p>
+
+      <div id="panelSignalLossSection" hidden>
+        <h2 class="group-title">Signal loss risk</h2>
+        <div id="panelSignalLoss"></div>
+      </div>
+
+      <div id="panelGatewaySection" hidden>
+        <h2 class="group-title">First-party serving</h2>
+        <div id="panelGateway" class="rows"></div>
+      </div>
+
+      <div id="panelShopifySection" hidden>
+        <h2 class="group-title">Shopify</h2>
+        <div id="panelShopify"></div>
+      </div>
+
+      <div id="panelPiiSection" hidden>
+        <h2 class="group-title">Privacy scan — personal data in events</h2>
+        <div id="panelPii" class="rows"></div>
+        <p class="q-note">Values are never shown or stored — field names only.</p>
+      </div>
+
+      <div id="panelEnhancedSection" hidden>
+        <h2 class="group-title">Enhanced conversions</h2>
+        <div id="panelEnhanced" class="rows"></div>
+      </div>
+
+      <div id="panelJsonLdSection" hidden>
+        <h2 class="group-title">Product data (JSON-LD)</h2>
+        <div id="panelJsonLd" class="rows"></div>
+      </div>
+
+      <div id="panelDataLayerSection" hidden>
+        <h2 class="group-title">dataLayer timeline</h2>
+        <div id="panelDataLayer"></div>
+      </div>
+    </section>
+
+    <section id="panelLiveSection">
+      <h2 class="group-title">Live events</h2>
+      <div id="panelLiveEvents"></div>
+      <button id="panelLiveClearBtn" class="btn secondary" type="button">Clear live events</button>
+    </section>
+
+    <section id="panelHistorySection">
+      <h2 class="group-title">History</h2>
+      <div id="panelHistoryList"></div>
+      <p class="q-note">Saved audits stay in this browser, on this device — nothing is sent anywhere. Keeping the last 50.</p>
+      <p class="q-note">Re-check reminder (checked when you open the extension): set one per site above and a banner appears here once it is due. It never runs in the background — it is a reminder, not monitoring.</p>
+      <div class="history-io">
+        <button id="panelHistoryExportBtn" class="btn secondary" type="button">Export history</button>
+        <label class="btn secondary history-import-label" for="panelHistoryImportInput">Import history</label>
+        <input id="panelHistoryImportInput" type="file" accept=".json,application/json" hidden>
+      </div>
+      <p id="panelHistoryImportResult" class="q-note" hidden></p>
+    </section>
+
+    <section class="honesty" aria-label="What this audit can and cannot see">
+      <h2>What this audit can and cannot see</h2>
+      <p>This auditor sees browser-side pixels and technologies on this page. The server-side half — Conversions API — cannot be seen from a browser; it is verified inside each platform's own test tools.</p>
+      <p class="limit">It also cannot see pixels inside cross-origin iframes, or events that fire after you click Run audit. Everything runs locally — nothing about your browsing is collected or sent anywhere.</p>
+    </section>
+  </main>
+
+  <footer class="foot">SyncOps Studio — you hire the architect, not a server.
+    <span class="version-line"><span id="panelVersionText">v…</span></span>
+  </footer>
+
+  <script src="signatures.js"></script>
+  <script src="stack-data.js"></script>
+  <script src="stack-matcher.js"></script>
+  <script src="matrix.js"></script>
+  <script src="quality.js"></script>
+  <script src="panel.js"></script>
+</body>
+</html>

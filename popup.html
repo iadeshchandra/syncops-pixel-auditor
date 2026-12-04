@@ -15,15 +15,18 @@
       <h1>SyncOps Pixel Auditor</h1>
       <p class="tagline">See which ad pixels are really on this page</p>
     </div>
+    <button id="themeToggle" class="theme-toggle" type="button" aria-label="Toggle dark mode" title="Switch to dark mode">☾</button>
   </header>
 
   <main>
+    <div id="reminderBanner" class="reminder-banner" hidden></div>
     <p id="hostLine" class="host"></p>
     <button id="auditBtn" class="btn primary" type="button">Audit this page</button>
     <p id="status" class="status" role="status"></p>
 
     <section id="results" hidden>
       <p id="coverage" class="coverage"></p>
+      <p id="adBlockNote" class="adblock-note" hidden></p>
 
       <h2 class="group-title found-title">Found</h2>
       <div id="foundList" class="rows"></div>
@@ -71,6 +74,16 @@
           <div id="consentRows" class="rows"></div>
           <div id="consentNotes" class="q-notes"></div>
           <p class="q-note">Decoded from the consent signals on this page's own Google requests. A denied state with cookieless pings is legal by design — it is reported as seen, not judged.</p>
+
+          <div id="consentTest" class="consent-test" hidden>
+            <h3 class="sub-title">Reject-all consent test</h3>
+            <p class="q-note">Save what fires now, then reject cookies on the site itself and compare. Anything still firing after a reject is exactly the leak regulators look for.</p>
+            <button id="consentTestStartBtn" class="btn secondary" type="button">Start consent test</button>
+            <p id="consentTestStep" class="consent-step" hidden>Baseline saved. Now click the site's cookie banner → <strong>Reject all</strong>, then press Compare.</p>
+            <button id="consentTestCompareBtn" class="btn secondary" type="button" hidden>Compare after reject</button>
+            <div id="consentTestResults" class="rows"></div>
+            <button id="consentTestEndBtn" class="link-btn" type="button" hidden>End test</button>
+          </div>
         </div>
 
         <div id="dedupSection" class="q-section">
@@ -89,6 +102,7 @@
           <div id="diffSummary" class="diff-box" hidden></div>
           <button id="saveAuditBtn" class="btn secondary" type="button">Save this audit</button>
           <p class="q-note">Saved audits stay in this browser, on this device — nothing is sent anywhere. Keeping the last 50.</p>
+          <p class="q-note">Re-check reminder (checked when you open the extension): set one per site below and a banner appears here once it is due. It never runs in the background — it is a reminder, not monitoring.</p>
           <div id="historyList" class="history-list"></div>
         </div>
 
@@ -97,6 +111,22 @@
           <button id="exportJsonBtn" class="btn secondary" type="button">Export JSON</button>
           <button id="exportPdfBtn" class="btn secondary" type="button">Client report (PDF)</button>
         </div>
+      </div>
+
+      <div id="watchSection" class="q-section" hidden>
+        <h2 class="group-title">Live events</h2>
+        <p class="q-note">Watch events fire while you use the page — add-to-cart, mini-cart and coupon moments happen after load, where a one-shot audit can't see them.</p>
+        <button id="watchStartBtn" class="btn secondary" type="button">Watch live events</button>
+        <p id="watchStatus" class="watch-status" hidden>Watching — interact with the page, then open the side panel to see events stream in.</p>
+        <p id="watchError" class="status error" hidden></p>
+        <button id="watchStopBtn" class="btn secondary" type="button" hidden>Stop watching</button>
+      </div>
+
+      <div id="stackSection" hidden>
+        <h2 class="group-title">Tech stack</h2>
+        <div id="stackTop" class="rows"></div>
+        <p id="stackNote" class="q-note"></p>
+        <button id="openPanelBtn" class="btn secondary" type="button">Open side panel — full workspace</button>
       </div>
 
       <div class="ctas">
@@ -110,6 +140,12 @@
       <p class="walk-intro">Walk a store's funnel — home, product, cart, checkout — and get a platforms × events coverage matrix for the whole journey.</p>
 
       <div id="walkStart">
+        <p class="walk-template-label">Journey template — guides the expected-steps checklist while you walk</p>
+        <div id="walkTemplates" class="walk-templates" role="group" aria-label="Journey template">
+          <button type="button" class="template-chip" data-template="ecommerce">Ecommerce journey</button>
+          <button type="button" class="template-chip" data-template="leadgen">Lead-gen journey</button>
+          <button type="button" class="template-chip" data-template="custom">Custom (no labels)</button>
+        </div>
         <input id="domainInput" class="domain-input" type="text" inputmode="url"
                placeholder="Enter a domain — e.g. yourstore.com" aria-label="Domain to walk">
         <button id="walkBtn" class="btn primary" type="button">Start funnel walk</button>
@@ -118,6 +154,7 @@
 
       <div id="walkStatus" hidden>
         <p class="walk-rec"><span class="rec-dot" aria-hidden="true"></span><span id="walkInfo">Recording…</span></p>
+        <div id="walkSteps" class="walk-steps" hidden></div>
         <div id="walkPages" class="walk-pages"></div>
         <button id="stopWalkBtn" class="btn primary" type="button">Stop &amp; build report</button>
         <button id="discardWalkBtn" class="btn secondary" type="button">Discard walk</button>
@@ -130,6 +167,7 @@
       <div id="matrixWrap" class="matrix-wrap"></div>
       <p class="matrix-legend" id="matrixLegend"></p>
       <div id="walkAlsoFound"></div>
+      <div id="walkIdConsistency"></div>
       <h2 class="group-title">Pages visited</h2>
       <div id="walkPageList" class="walk-pages"></div>
       <div class="ctas">
@@ -150,6 +188,8 @@
   </footer>
 
   <script src="matrix.js"></script>
+  <script src="stack-data.js"></script>
+  <script src="stack-matcher.js"></script>
   <script src="quality.js"></script>
   <script src="popup.js"></script>
 </body>

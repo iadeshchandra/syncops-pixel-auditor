@@ -539,6 +539,425 @@
     return JSON.stringify(out, null, 2);
   }
 
+  /* =====================================================================
+   * v3 Wave 2 additions. Every function is pure and defensive: a malformed
+   * or partial audit yields empty/null results, never a throw — the UI
+   * renders what exists and hides what does not.
+   * ===================================================================== */
+
+  function safeArr(v) { return Array.isArray(v) ? v : []; }
+  function hostOfUrl(u) {
+    var m = /^[a-z][a-z0-9+.-]*:\/\/([^/?#]+)/i.exec(String(u || ''));
+    return m ? m[1].toLowerCase() : '';
+  }
+  /* Every URL this audit saw: loader scripts + resource log + GA hits. */
+  function allUrls(audit) {
+    var out = [];
+    var ctx = (audit && audit.stackCtx) || {};
+    safeArr(ctx.srcs).forEach(function (u) { out.push(String(u)); });
+    safeArr(ctx.resourceUrls).forEach(function (u) { out.push(String(u)); });
+    safeArr(audit && audit.gaRequests).forEach(function (u) { out.push(String(u)); });
+    return out;
+  }
+  /* SigIds that fired in an audit — accepts the detector shape (tags with
+   * found) and a plain `hits` array (ids, or objects carrying sigId/id). */
+  function firedSigIds(audit) {
+    var ids = {};
+    safeArr(audit && audit.hits).forEach(function (h) {
+      if (typeof h === 'string') ids[h] = true;
+      else if (h && (h.sigId || h.id)) ids[h.sigId || h.id] = true;
+    });
+    if (Object.keys(ids).length === 0) {
+      safeArr(audit && audit.tags).forEach(function (t) {
+        if (t && t.found && t.id) ids[t.id] = true;
+      });
+    }
+    if (Object.keys(ids).length === 0) {
+      safeArr(audit && audit.channels).forEach(function (c) {
+        if (c && c.found && c.key) ids[c.key] = true;
+      });
+    }
+    return ids;
+  }
+  function tagById(audit, sigId) {
+    var found = null;
+    safeArr(audit && audit.tags).forEach(function (t) { if (t && t.id === sigId) found = t; });
+    return found;
+  }
+
+  /* ---------- 8. cross-page ID consistency (Funnel Walk) ---------- */
+
+  function idConsistency(steps) {
+    var perSig = {}; /* sigId -> { label: [ids] } */
+    safeArr(steps).forEach(function (step) {
+      if (!step || !step.audit) return;
+      var label = String(step.label || step.audit.host || 'step');
+      safeArr(step.audit.tags).forEach(function (t) {
+        if (!t || !t.found || !t.id) return;
+        var ids = safeArr(t.ids).map(String);
+        if (ids.length === 0) return;
+        if (!perSig[t.id]) perSig[t.id] = {};
+        perSig[t.id][label] = ids;
+      });
+    });
+    var out = [];
+    Object.keys(perSig).forEach(function (sigId) {
+      var perStep = perSig[sigId];
+      var labels = Object.keys(perStep);
+      if (labels.length < 2) return; /* only sigIds seen in 2+ steps */
+      var union = {};
+      labels.forEach(function (l) { perStep[l].forEach(function (id) { union[id] = true; }); });
+      var first = perStep[labels[0]].slice().sort().join('|');
+      var identical = labels.every(function (l) {
+        return perStep[l].slice().sort().join('|') === first;
+      });
+      out.push({
+        sigId: sigId,
+        perStep: perStep,
+        consistent: Object.keys(union).length === 1 || identical
+      });
+    });
+    return out;
+  }
+
+  /* ---------- 9. reject-all consent test diff ---------- */
+
+  function consentTestDiff(before, after) {
+    var b = firedSigIds(before || {});
+    var a = firedSigIds(after || {});
+    function keys(o) { return Object.keys(o).sort(); }
+    return {
+      keptFiring: keys(b).filter(function (id) { return a[id]; }),
+      stoppedFiring: keys(b).filter(function (id) { return !a[id]; }),
+      newAfterReject: keys(a).filter(function (id) { return !b[id]; })
+    };
+  }
+
+  /* ---------- 10. duplicate-source explainer ---------- */
+
+  function duplicateExplainers(audit) {
+    audit = audit || {};
+    var entries = [];
+    if (Array.isArray(audit.duplicates) && audit.duplicates.length > 0) {
+      audit.duplicates.forEach(function (d) {
+        if (typeof d === 'string') entries.push({ sigId: d });
+        else if (d && (d.sigId || d.id)) entries.push({ sigId: d.sigId || d.id });
+      });
+    } else {
+      /* Derive from the detector's tag view: an "installed twice" warning,
+       * or more than one distinct ID on one channel. */
+      safeArr(audit.tags).forEach(function (t) {
+        if (!t || !t.found || !t.id) return;
+        var twice = safeArr(t.warnings).some(function (w) { return /installed twice/i.test(String(w)); });
+        if (twice || safeArr(t.ids).length > 1) entries.push({ sigId: t.id });
+      });
+    }
+    var urls = allUrls(audit);
+    var gtmLoading = urls.some(function (u) {
+      return u.indexOf('googletagmanager') >= 0 || u.indexOf('gtm.js') >= 0;
+    });
+    var shopifyCtx = !!((audit.stackCtx && safeArr(audit.stackCtx.globalsPresent)
+      .indexOf('Shopify') >= 0));
+    return entries.map(function (e) {
+      var likely = [];
+      var tag = tagById(audit, e.sigId);
+      if (gtmLoading) {
+        likely.push('One copy likely arrives via Google Tag Manager — GTM is loading on this page, and a tag inside the container fires alongside any direct install.');
+      }
+      if (tag && tag.signals && tag.signals.script) {
+        likely.push('A direct install is also present — theme/app + GTM is the classic double-install.');
+      }
+      if (shopifyCtx) {
+        likely.push('On Shopify, check theme code vs installed apps vs Web Pixels — the same pixel is often added by more than one of them.');
+      }
+      if (likely.length === 0) {
+        likely.push('Likely sources: the tag was pasted into the theme more than once, or an app and a manual install are both active.');
+      }
+      return { sigId: e.sigId, likely: likely };
+    });
+  }
+
+  /* ---------- 11. Shopify checkout-era check ---------- */
+
+  var SHOPIFY_DEADLINE_NOTE = 'Shopify retired checkout.liquid additional scripts; non-Plus stores auto-upgrade by 26 Aug 2026 — if this store is not on Plus, confirm its tracking lives in Customer Events / Web Pixels, not legacy scripts.';
+
+  function shopifyCheck(audit, stackMatches) {
+    audit = audit || {};
+    var matched = safeArr(stackMatches).some(function (m) {
+      return m && (m.id === 'shopify' || m.sigId === 'shopify');
+    });
+    var globalHit = !!((audit.stackCtx && safeArr(audit.stackCtx.globalsPresent)
+      .indexOf('Shopify') >= 0));
+    var isShopify = matched || globalHit;
+    var signals = [];
+    if (matched) signals.push('Technology profiler matched Shopify on this page.');
+    if (globalHit) signals.push('The Shopify storefront object is present in the page.');
+    var webPixels = false, checkoutSeen = false, legacySeen = false;
+    allUrls(audit).forEach(function (u) {
+      var s = String(u);
+      if (s.indexOf('web-pixels-manager') >= 0 || s.indexOf('shopify.web.pixels') >= 0 ||
+          s.indexOf('web-pixels') >= 0) {
+        if (!webPixels) signals.push('Web Pixels manager is loading — the extensibility-era tracking surface.');
+        webPixels = true;
+      }
+      if (s.indexOf('/checkouts/') >= 0 || s.indexOf('checkout.shopify.com') >= 0) {
+        if (!checkoutSeen) signals.push('A Shopify checkout URL was seen (' + (s.indexOf('checkout.shopify.com') >= 0 ? 'checkout.shopify.com' : '/checkouts/') + ').');
+        checkoutSeen = true;
+      }
+      if (s.indexOf('checkout.liquid') >= 0) legacySeen = true;
+    });
+    var era = 'unknown';
+    if (webPixels) era = 'extensibility';
+    else if (legacySeen) era = 'legacy';
+    return {
+      isShopify: isShopify,
+      signals: signals,
+      checkoutEra: isShopify ? era : 'unknown',
+      note: isShopify ? SHOPIFY_DEADLINE_NOTE : ''
+    };
+  }
+
+  /* ---------- 12. signal-loss risk indicator ---------- */
+
+  var SIGNAL_LOSS_RANGE = 'Industry measurements put browser-only signal loss at roughly 30–50% (Safari/iOS restrictions and ad blockers). This is a range for setups like this — not a measurement of this store.';
+
+  function signalLossRisk(audit, consent, dedup) {
+    var dedupList = safeArr(dedup);
+    var noEventId = dedupList.some(function (d) { return d && d.hasEventId === false; });
+    var states = (consent && consent.states) || null;
+    var deniedOrUnset = false;
+    if (states) {
+      deniedOrUnset = ['ad_storage', 'analytics_storage'].some(function (t) {
+        return states[t] === 'denied' || states[t] === 'unset' || !states[t];
+      });
+    }
+    var noConsentSignals = !consent || consent.present === false;
+    var factors = [
+      { label: 'No event_id on purchase events (dedup not ready)', present: noEventId },
+      { label: 'Consent defaults denied or unset', present: deniedOrUnset && !noConsentSignals },
+      { label: 'No Consent Mode signals at all', present: noConsentSignals },
+      { label: 'Browser-only setup (no server-side evidence a browser could see)', present: true }
+    ];
+    var presentCount = factors.filter(function (f) { return f.present; }).length;
+    return {
+      factors: factors,
+      level: presentCount >= 2 ? 'higher' : 'typical',
+      rangeText: SIGNAL_LOSS_RANGE
+    };
+  }
+
+  /* ---------- 13. Google Tag Gateway / first-party serving ---------- */
+
+  var GOOGLE_HOSTS = {
+    'googletagmanager.com': 1, 'www.googletagmanager.com': 1,
+    'google-analytics.com': 1, 'www.google-analytics.com': 1,
+    'ssl.google-analytics.com': 1
+  };
+
+  function tagGateway(audit) {
+    var evidence = {};
+    var ctx = (audit && audit.stackCtx) || {};
+    safeArr(ctx.srcs).forEach(function (u) {
+      var s = String(u);
+      if (!/gtm\.js/.test(s) && !/gtag\/js/.test(s) && !/gtag\.js/.test(s) &&
+          !/google-analytics/.test(s)) return;
+      var host = hostOfUrl(s);
+      if (host && !GOOGLE_HOSTS[host]) evidence[host] = true;
+    });
+    var hosts = Object.keys(evidence).sort();
+    return { detected: hosts.length > 0, evidence: hosts };
+  }
+
+  /* ---------- 14. PII in event payloads (names + kind only) ---------- */
+
+  var EMAIL_RE = /[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/;
+  function looksLikePhone(s) {
+    /* A phone-shaped RUN inside the value: at least ten digits in one
+     * unbroken span, allowing a leading + and space/dash separators. */
+    var m = /\+?\d[\d -]{8,}\d/.exec(s);
+    if (!m) return false;
+    return m[0].replace(/[^\d]/g, '').length >= 10;
+  }
+  function scanValueForPii(v, depth) {
+    if (typeof v === 'string') {
+      if (EMAIL_RE.test(v)) return 'email';
+      if (looksLikePhone(v)) return 'phone';
+      return null;
+    }
+    if (v && typeof v === 'object' && depth < 1) {
+      var keys = Object.keys(v);
+      for (var i = 0; i < keys.length; i++) {
+        var r = scanValueForPii(v[keys[i]], depth + 1);
+        if (r) return r;
+      }
+    }
+    if (Array.isArray(v) && depth < 1) {
+      for (var j = 0; j < v.length; j++) {
+        var r2 = scanValueForPii(v[j], depth + 1);
+        if (r2) return r2;
+      }
+    }
+    return null;
+  }
+
+  function piiScan(audit) {
+    var out = [];
+    var seen = {};
+    safeArr(audit && audit.eventParams).forEach(function (e) {
+      if (!e || !e.params || typeof e.params !== 'object') return;
+      Object.keys(e.params).forEach(function (field) {
+        var kind = scanValueForPii(e.params[field], 0);
+        if (!kind) return;
+        var k = e.sigId + '|' + e.event + '|' + field + '|' + kind;
+        if (seen[k]) return;
+        seen[k] = true;
+        /* Field NAME and kind only — the matched value never leaves. */
+        out.push({ sigId: e.sigId, event: e.event, field: field, kind: kind });
+      });
+    });
+    return out;
+  }
+
+  /* ---------- 15. Enhanced Conversions presence ---------- */
+
+  var EC_KEYS = {
+    user_data: 1, em: 1, ph: 1, fn: 1, ln: 1, hashed_email: 1,
+    sha256_email_address: 1, sha256_phone_number: 1, email: 1,
+    phone_number: 1, first_name: 1, last_name: 1
+  };
+
+  function enhancedConversions(audit) {
+    var evidence = [];
+    var seen = {};
+    function note(s) { if (!seen[s]) { seen[s] = true; evidence.push(s); } }
+    safeArr(audit && audit.eventParams).forEach(function (e) {
+      if (!e || !e.params || typeof e.params !== 'object') return;
+      Object.keys(e.params).forEach(function (k) {
+        if (EC_KEYS[k]) {
+          note("Event parameter '" + k + "' seen on " + pname(e.sigId) + ' ' + (e.event || ''));
+        }
+        var v = e.params[k];
+        if (v && typeof v === 'object' && !Array.isArray(v)) {
+          Object.keys(v).forEach(function (sub) {
+            if (EC_KEYS[sub]) {
+              note("Event parameter '" + k + '.' + sub + "' seen on " + pname(e.sigId) + ' ' + (e.event || ''));
+            }
+          });
+        }
+      });
+    });
+    safeArr(audit && audit.gaRequests).forEach(function (u) {
+      var q = parseQuery(u);
+      Object.keys(q).forEach(function (k) {
+        var base = k.split('.')[0];
+        if (EC_KEYS[k] || EC_KEYS[base] && (k === 'em' || k.indexOf('em.') === 0)) {
+          note("GA request parameter '" + k + "' seen");
+        }
+      });
+    });
+    return { seen: evidence.length > 0, evidence: evidence };
+  }
+
+  /* ---------- 16. Product JSON-LD sanity ---------- */
+
+  function jsonLdCheck(audit) {
+    var ld = (audit && audit.jsonLd) || null;
+    var types = safeArr(ld && ld.types).map(String).slice(0, 20);
+    var entries = safeArr(ld && (ld.entries || ld.products));
+    var products = entries.filter(function (e) {
+      return e && (e.type === 'Product' || !e.type);
+    }).map(function (e) {
+      var has = (e && e.has) || {};
+      var missing = [];
+      if (!has.name) missing.push('name');
+      if (!has.offers) missing.push('offers');
+      else {
+        if (!has.price) missing.push('price');
+        if (!has.priceCurrency) missing.push('priceCurrency');
+        if (!has.availability) missing.push('availability');
+      }
+      return { missing: missing };
+    });
+    var note;
+    if (products.length === 0) {
+      note = 'No Product JSON-LD found on this page — a product page without it is invisible to AI shopping assistants and rich results.';
+    } else if (products.some(function (p) { return p.missing.length > 0; })) {
+      note = 'Product JSON-LD is present but incomplete — the missing fields are listed per product; AI shopping surfaces and rich results need the full set.';
+    } else {
+      note = 'Product JSON-LD carries the fields AI shopping surfaces and rich results look for.';
+    }
+    return { types: types, products: products, note: note };
+  }
+
+  /* ---------- 17. one-click fix library ---------- */
+
+  var FIX_LIBRARY = {
+    MISSING_VALUE: {
+      title: 'Purchase fired without a value',
+      steps: [
+        'Find where the purchase event is fired (theme code, app or GTM tag) and confirm the order total is available at that moment.',
+        'Pass the order total as the event\'s value parameter — the numeric total, not a formatted string.',
+        'Re-run the audit on a test order and confirm the purchase now carries a value.'
+      ]
+    },
+    ZERO_VALUE: {
+      title: 'Purchase fired with value 0',
+      steps: [
+        'Check whether the event fires before the order total is known (too-early trigger) and move it after the total is set.',
+        'Confirm the value variable actually holds the order total on the thank-you / order-status page.',
+        'Place a test order and verify the purchase event carries the real total, not 0.'
+      ]
+    },
+    MISSING_CURRENCY: {
+      title: 'Purchase fired without a currency',
+      steps: [
+        'Add the store\'s currency code (e.g. USD, EUR, BDT) as the currency parameter wherever the purchase event is built.',
+        'If a GTM tag builds the event, set currency in the tag\'s event parameters rather than editing theme code.',
+        'Re-audit a test purchase and confirm currency now rides with value.'
+      ]
+    },
+    MISSING_TXN: {
+      title: 'GA4 purchase without a transaction_id',
+      steps: [
+        'Pass the store\'s order ID as transaction_id on the purchase event — it is how GA4 deduplicates repeat fires.',
+        'On Shopify/WooCommerce, use the platform\'s order id variable in the purchase data layer push or Customer Events pixel.',
+        'Reload the thank-you page after a test order: with transaction_id set, GA4 should count the order once.'
+      ]
+    },
+    MISSING_ITEMS: {
+      title: 'Purchase fired with no items',
+      steps: [
+        'Include the purchased products as an items array on the purchase event, one entry per product.',
+        'Give each item at least an item_id or item_name; add price and quantity where the platform exposes them.',
+        'Re-audit a test purchase and confirm the items array is present and non-empty.'
+      ]
+    },
+    DUPLICATE: {
+      title: 'Same pixel installed more than once',
+      steps: [
+        'List every place the pixel could be installed: theme code, platform apps, Google Tag Manager, and (on Shopify) Web Pixels.',
+        'Keep exactly one install — GTM is usually the easiest to govern — and remove or disable the others.',
+        'Reload the page and re-audit: the duplicate warning should be gone and each event should fire once.'
+      ]
+    },
+    CONSENT_ABSENT: {
+      title: 'No Consent Mode signals on a page running ad/analytics tags',
+      steps: [
+        'Install a consent banner that speaks Google Consent Mode v2 (most CMPs do) and set denied defaults before any tag loads.',
+        'Confirm the defaults fire before the Google tag — order matters: consent default first, then gtag/GTM.',
+        'Re-audit and check the consent decode now shows the four states instead of no signals.'
+      ]
+    },
+    FIRED_WHILE_DENIED: {
+      title: 'Ad tags fired while ad_storage was denied',
+      steps: [
+        'First check whether these were cookieless pings (no cookies set, no identifiers sent) — those are legal and expected under Consent Mode.',
+        'If full tag fires happened after denial, gate the tag on the consent update in your CMP or GTM consent settings.',
+        'Run the reject-all consent test again: after rejecting, only cookieless pings should remain.'
+      ]
+    }
+  };
+
   var api = {
     validatePayloads: validatePayloads,
     decodeConsent: decodeConsent,
@@ -548,7 +967,17 @@
     cantSeeChecklist: cantSeeChecklist,
     diffAudits: diffAudits,
     toCSV: toCSV,
-    toJSON: toJSON
+    toJSON: toJSON,
+    idConsistency: idConsistency,
+    consentTestDiff: consentTestDiff,
+    duplicateExplainers: duplicateExplainers,
+    shopifyCheck: shopifyCheck,
+    signalLossRisk: signalLossRisk,
+    tagGateway: tagGateway,
+    piiScan: piiScan,
+    enhancedConversions: enhancedConversions,
+    jsonLdCheck: jsonLdCheck,
+    FIX_LIBRARY: FIX_LIBRARY
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   global.SyncOpsQuality = api;

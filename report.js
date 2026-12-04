@@ -210,11 +210,26 @@ function renderPayload(audit, issues) {
   issues.forEach(function (issue) {
     var li = el('li');
     var sev = String(issue.severity || 'low').toLowerCase();
+    if (sev === 'error') sev = 'high';
+    if (sev === 'warn') sev = 'medium';
     li.appendChild(el('span', 'sev sev-' + (sev === 'high' || sev === 'medium' ? sev : 'low'),
       sev.toUpperCase() + ' '));
     li.appendChild(el('span', null,
       sigName(audit, issue.sigId) + (issue.event ? ' — ' + issue.event : '') + ': '));
     li.appendChild(el('span', null, issue.message || issue.code || ''));
+    var entry = null;
+    if (Q && issue.code && Q.FIX_LIBRARY) {
+      try { entry = Q.FIX_LIBRARY[issue.code]; } catch (e) { entry = null; }
+    }
+    if (entry && Array.isArray(entry.steps) && entry.steps.length > 0) {
+      var wrap = el('div', 'fix-wrap');
+      wrap.appendChild(el('span', 'fix-title',
+        'What to do' + (entry.title ? ' — ' + entry.title : '')));
+      var steps = el('ul', 'fix-steps');
+      entry.steps.forEach(function (s) { steps.appendChild(el('li', null, String(s))); });
+      wrap.appendChild(steps);
+      li.appendChild(wrap);
+    }
     list.appendChild(li);
   });
 }
@@ -278,7 +293,17 @@ function renderDedup(audit, dedup) {
   });
 }
 
-function renderCantSee(audit) {
+function renderCantSee(audit, consent, dedup) {
+  var line = $('signalLossLine');
+  line.hidden = true;
+  line.textContent = '';
+  if (Q && typeof Q.signalLossRisk === 'function') {
+    var risk = qCall(function () { return Q.signalLossRisk(audit, consent, dedup); });
+    if (risk && risk.rangeText) {
+      line.textContent = String(risk.rangeText);
+      line.hidden = false;
+    }
+  }
   var wrap = $('cantSeeList');
   wrap.textContent = '';
   var items = Q ? (qCall(function () { return Q.cantSeeChecklist(); }) || []) : [];
@@ -326,7 +351,7 @@ function render(payload) {
   renderPayload(audit, issues);
   renderConsent(audit, consent);
   renderDedup(audit, dedup);
-  renderCantSee(audit);
+  renderCantSee(audit, consent, dedup);
 }
 
 /* ---------- init ---------- */

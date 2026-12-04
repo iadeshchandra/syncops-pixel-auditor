@@ -45,13 +45,13 @@ section('manifest.json');
 const manifest = JSON.parse(readFileSync(join(root, 'manifest.json'), 'utf8'));
 check('manifest_version is 3', manifest.manifest_version === 3);
 check('name is "SyncOps Pixel Auditor"', manifest.name === 'SyncOps Pixel Auditor');
-check('version is 2.1.0', manifest.version === '2.1.0');
+check('version is 3.0.0', manifest.version === '3.0.0');
 check('description ≤ 132 chars (store limit)',
   typeof manifest.description === 'string' && manifest.description.length <= 132,
   'length = ' + (manifest.description || '').length);
-check('permissions are exactly [activeTab, scripting, storage]',
+check('permissions are exactly [activeTab, scripting, storage, sidePanel, contextMenus]',
   JSON.stringify([...(manifest.permissions || [])].sort()) ===
-  JSON.stringify(['activeTab', 'scripting', 'storage']),
+  JSON.stringify(['activeTab', 'contextMenus', 'scripting', 'sidePanel', 'storage']),
   JSON.stringify(manifest.permissions));
 check('no host_permissions (no standing host access)', !('host_permissions' in manifest));
 check('optional_host_permissions is http/https only (per-domain grants at walk time)',
@@ -84,8 +84,8 @@ check('walk UI present (domain input, start, stop)',
 check('matrix.js is loaded by the popup', popupHtml.includes('<script src="matrix.js"></script>'));
 check('CTA points at the Deep Test page',
   popupJs.includes('https://syncopsstudio.web.app/services/deep-test'));
-check('single-page audit injects signatures.js before detector.js',
-  popupJs.includes("files: ['signatures.js', 'detector.js']"));
+check('single-page audit injects signatures.js + stack-data.js before detector.js',
+  popupJs.includes("files: ['signatures.js', 'stack-data.js', 'detector.js']"));
 check('walk requests the domain permission at runtime',
   popupJs.includes('chrome.permissions.request'));
 check('walk registers session content scripts (MAIN detector + bridge)',

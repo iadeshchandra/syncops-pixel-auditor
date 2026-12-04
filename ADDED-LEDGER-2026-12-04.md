@@ -39,7 +39,8 @@ Status key: **LIVE** = on the public site · **BUILT** = in the extension code, 
 - Release v2.0.0 LIVE + verified: https://github.com/iadeshchandra/syncops-pixel-auditor/releases/tag/v2.0.0 — asset syncops-pixel-auditor-v2.0.0.zip, GitHub-displayed sha256 matches ours (d7df1224…e25da3). Canonical zip_url + repo URL handed to SyncOps chat; seed record filled (zip_url, github_repo_url, changelog date 2026-12-04)
 - Profiler step 1 DONE: benchmark prototype (≤~10 ms worst case at 7,500 techs, Node) + Round 1 dataset, 261 original fingerprints / 14 categories / zero overlap with the 33; real-data match 0.3–2.9 ms
 
-## F2. Wave 1 / v2.1.0 — BUILT + verified (4 Dec 21:26), release pending owner's on-screen word
+## F2. Wave 1 / v2.1.0 — SHIPPED + verified (4 Dec 21:30)
+- Pushed to repo main (commit 87478ca, remote manifest read-back = 2.1.0); Release v2.1.0 LIVE as Latest: https://github.com/iadeshchandra/syncops-pixel-auditor/releases/tag/v2.1.0 (GitHub-displayed asset sha256 == 218f99e6…cfe9). Seed record flipped to v2.1.0 zip_url + changelog; SyncOps chat notified to flip the site's download button.
 - quality.js engine (validatePayloads / decodeConsent gcs+gcd / dedupReadiness / healthScore with literal RUBRIC / cantSeeChecklist / diffAudits / toCSV / toJSON) + detector param capture (9 extractors; Matomo/Plausible/X/LinkedIn/Hotjar honestly yield no params)
 - Popup sections (score+rubric, payload, consent, dedup, can't-see, history+diff, exports) + white-label report.html (print→PDF)
 - Suites: run-checks 129/129 (2 v2.0 assertions updated in place, walk-session protection kept scoped), run-quality-checks 66/66; hand spot-check: GA4 purchase missing currency/txn/items flagged exactly, consent all-denied decoded, score maths matches rubric

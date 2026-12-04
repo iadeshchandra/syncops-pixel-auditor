@@ -31,6 +31,11 @@
  * carries the capped parameter object of each readable queue call, and
  * `gaRequests` the GA4 collection URLs from the resource log; quality.js
  * turns both into payload validation, consent decoding and dedup checks.
+ *
+ * v3 addition (additive): when the profiler dataset (stack-data.js) was
+ * injected before this file, the result also carries `stackCtx` — the raw
+ * signal bundle the stack matcher consumes (see collectStackCtx below).
+ * Without the dataset, stackCtx is null and the audit is exactly v2.1's.
  */
 (function (global) {
   'use strict';
@@ -707,6 +712,223 @@
     return out;
   }
 
+  /* ---------- stack profiler signal collection (v3) ----------
+   * The profiler dataset (stack-data.js, global SyncOpsStackData) defines
+   * ~260 technology fingerprints over signals this detector does not
+   * otherwise read: extra page globals, <meta> contents, cookie NAMES and
+   * DOM markers. When the dataset is present, collect those signals into
+   * `stackCtx`, the exact bundle SyncOpsStack.match(ctx) consumes:
+   *   { globalsPresent, globalValues, srcs, resourceUrls, meta,
+   *     cookieNames, domSelectorsPresent }
+   * Probe lists are built FROM the dataset at runtime (never hardcoded),
+   * so a dataset update needs no detector change. Probing is bounded:
+   * one window read per unique global, one querySelector per unique meta
+   * name and per unique DOM selector. Cookie values are never read —
+   * names only. Every probe is individually guarded: a hostile page or a
+   * malformed dataset entry (e.g. an invalid selector) can cost a signal,
+   * never the audit. */
+
+  function collectStackCtx(win, doc, data, srcs, resourceUrls) {
+    var stack = (data && data.STACK) || [];
+    var globalNames = {}, metaNames = {}, selectorNames = {}, versionGlobals = {};
+    stack.forEach(function (fp) {
+      var sig = (fp && fp.signals) || {};
+      (sig.globals || []).forEach(function (g) { globalNames[g] = true; });
+      Object.keys(sig.meta || {}).forEach(function (n) { metaNames[n] = true; });
+      (sig.dom || []).forEach(function (s) { selectorNames[s] = true; });
+      if (fp.version && fp.version.from === 'global') {
+        (sig.globals || []).forEach(function (g) { versionGlobals[g] = true; });
+      }
+    });
+
+    var globalsPresent = Object.keys(globalNames).filter(function (g) {
+      try { return typeof win[g] !== 'undefined'; } catch (e) { return false; }
+    });
+
+    /* Version carriers: only the handful of globals whose dataset entry
+     * extracts its version from a global value. A string/number global is
+     * captured as-is; library objects expose the version on a well-known
+     * property instead (jQuery.fn.jquery, Vue.version, gsap.version) —
+     * capture that string. Everything truncated to 80 chars. */
+    var globalValues = {};
+    Object.keys(versionGlobals).forEach(function (g) {
+      try {
+        var v = win[g];
+        if (v === null || v === undefined) return;
+        var t = typeof v;
+        if (t === 'string' || t === 'number') { globalValues[g] = String(v).slice(0, 80); return; }
+        var carrier = null;
+        if (typeof v.version === 'string') carrier = v.version;
+        else if (v.fn && typeof v.fn.jquery === 'string') carrier = v.fn.jquery;
+        if (carrier) globalValues[g] = carrier.slice(0, 80);
+      } catch (e) { /* unreadable global — skip it */ }
+    });
+
+    var meta = {};
+    if (typeof doc.querySelector === 'function') {
+      Object.keys(metaNames).forEach(function (name) {
+        try {
+          var el = doc.querySelector('meta[name="' + name + '"]') ||
+                   doc.querySelector('meta[property="' + name + '"]');
+          if (!el) return;
+          var content = (typeof el.getAttribute === 'function' && el.getAttribute('content')) ||
+                        el.content || '';
+          if (content) meta[name] = String(content).slice(0, 200);
+        } catch (e) { /* meta unreadable — skip it */ }
+      });
+    }
+
+    /* Cookie NAMES only — values are never read into the result. */
+    var cookieNames = [];
+    try {
+      var raw = doc.cookie ? String(doc.cookie) : '';
+      raw.split(';').forEach(function (pair) {
+        var n = pair.split('=')[0].trim();
+        if (n) cookieNames.push(n);
+      });
+    } catch (e) { /* cookies unreadable on this page */ }
+
+    var domSelectorsPresent = [];
+    if (typeof doc.querySelector === 'function') {
+      Object.keys(selectorNames).forEach(function (sel) {
+        try {
+          if (doc.querySelector(sel)) domSelectorsPresent.push(sel);
+        } catch (e) { /* invalid selector in the dataset — skip it, never break the audit */ }
+      });
+    }
+
+    return {
+      globalsPresent: globalsPresent,
+      globalValues: globalValues,
+      srcs: srcs,
+      resourceUrls: resourceUrls,
+      meta: meta,
+      cookieNames: uniq(cookieNames),
+      domSelectorsPresent: domSelectorsPresent
+    };
+  }
+
+  /* ---------- v3 Wave 2 page collectors (additive) ----------
+   * Three more honest browser-side signals, all guarded: any failure
+   * degrades to the empty form, never a failed audit.
+   *   jsonLd           — Product structured data: which fields EXIST.
+   *                      Values are never copied out, only presence.
+   *   dataLayerLog     — a snapshot of the dataLayer's shape (event
+   *                      names + whether ecommerce rode along).
+   *   adBlockSuspected — a bait-element probe: if the user's own browser
+   *                      is hiding ad-class elements, some tags may be
+   *                      invisible to this audit and the UI must say so. */
+
+  function collectJsonLd(doc) {
+    var out = { types: [], entries: [] };
+    try {
+      var els = doc.getElementsByTagName('script');
+      var typesSeen = {}, blocks = 0;
+      function noteType(t) {
+        if (typeof t === 'string' && t && !typesSeen[t]) {
+          typesSeen[t] = true;
+          if (out.types.length < 20) out.types.push(t);
+        }
+      }
+      function visit(node) {
+        if (!node || typeof node !== 'object') return;
+        if (Array.isArray(node)) { node.forEach(visit); return; }
+        var t = node['@type'];
+        if (Array.isArray(t)) t.forEach(noteType);
+        else noteType(t);
+        var isProduct = t === 'Product' || (Array.isArray(t) && t.indexOf('Product') >= 0);
+        if (isProduct) {
+          var offers = node.offers;
+          var first = Array.isArray(offers) ? offers[0] : offers;
+          var hasOffers = !!(first && typeof first === 'object');
+          out.entries.push({
+            type: 'Product',
+            has: {
+              name: !!node.name,
+              offers: hasOffers,
+              price: !!(hasOffers && first.price !== undefined && first.price !== null),
+              priceCurrency: !!(hasOffers && !!first.priceCurrency),
+              availability: !!(hasOffers && !!first.availability)
+            }
+          });
+        }
+        if (Array.isArray(node['@graph'])) node['@graph'].forEach(visit);
+      }
+      for (var i = 0; i < els.length && blocks < 10; i++) {
+        var el = els[i];
+        if (!el) continue;
+        var type = '';
+        try {
+          type = (typeof el.getAttribute === 'function' && el.getAttribute('type')) || el.type || '';
+        } catch (e) { type = ''; }
+        if (String(type).toLowerCase() !== 'application/ld+json') continue;
+        blocks++;
+        var text = '';
+        try { text = el.textContent || el.innerText || ''; } catch (e) { text = ''; }
+        if (!text) continue;
+        try { visit(JSON.parse(text)); } catch (e) { /* malformed JSON-LD — skip the block */ }
+      }
+    } catch (e) { /* structured data unreadable on this page */ }
+    return out;
+  }
+
+  function collectDataLayerLog(win) {
+    var out = [];
+    try {
+      var dl = win.dataLayer;
+      if (!Array.isArray(dl)) return out;
+      for (var i = 0; i < dl.length && out.length < 100; i++) {
+        var entry = dl[i], name = null, hasEc = false;
+        try {
+          if (entry && typeof entry === 'object' && !Array.isArray(entry) &&
+              Object.prototype.toString.call(entry) !== '[object Arguments]') {
+            if (entry.event) name = String(entry.event);
+            hasEc = !!entry.ecommerce;
+          } else {
+            var a = toArray(entry);
+            if (a[0] === 'event' && a[1]) name = String(a[1]);
+          }
+        } catch (e) { /* one unreadable entry must not lose the rest */ }
+        out.push({ event: name, ecommerce: hasEc });
+      }
+    } catch (e) { /* dataLayer unreadable */ }
+    return out;
+  }
+
+  function adBlockCheck(win, doc) {
+    try {
+      if (!doc || typeof doc.createElement !== 'function' ||
+          !doc.body || typeof doc.body.appendChild !== 'function') return null;
+      var el = doc.createElement('div');
+      el.className = 'adsbygoogle ad-banner ads textads';
+      try {
+        el.style.cssText = 'position:absolute;left:-9999px;top:-9999px;width:1px;height:1px;';
+      } catch (e) { /* style is cosmetic for the probe */ }
+      doc.body.appendChild(el);
+      var blocked = false;
+      try {
+        var cs = null;
+        if (typeof win.getComputedStyle === 'function') {
+          try { cs = win.getComputedStyle(el); } catch (e) { cs = null; }
+        }
+        var display = cs ? cs.display : (el.style && el.style.display);
+        var visibility = cs ? cs.visibility : (el.style && el.style.visibility);
+        blocked = el.offsetHeight === 0 || display === 'none' || visibility === 'hidden';
+      } finally {
+        try {
+          if (el.parentNode && typeof el.parentNode.removeChild === 'function') {
+            el.parentNode.removeChild(el);
+          } else if (typeof doc.body.removeChild === 'function') {
+            doc.body.removeChild(el);
+          }
+        } catch (e) { /* bait cleanup is best-effort */ }
+      }
+      return blocked;
+    } catch (e) {
+      return null;
+    }
+  }
+
   /* ---------- the audit ---------- */
 
   function audit(win, doc) {
@@ -784,6 +1006,16 @@
     var tagsFound = tags.filter(function (t) { return t.found; }).length;
 
     var containers = googleContainers.concat(srcParams(srcs, /gtm\.js\?id=(GTM-[A-Z0-9]+)/i));
+
+    /* Profiler signals (v3): only when stack-data.js was injected first.
+     * Any failure here degrades to stackCtx: null — never a failed audit. */
+    var stackCtx = null;
+    var stackData = global.SyncOpsStackData || null;
+    if (stackData && stackData.STACK) {
+      try { stackCtx = collectStackCtx(win, doc, stackData, srcs, resourceUrls); }
+      catch (e) { stackCtx = null; }
+    }
+
     var loc = win.location || {};
     return {
       host: loc.hostname || '',
@@ -799,6 +1031,10 @@
       },
       eventParams: eventParams,
       gaRequests: gaCollectUrls(resourceUrls),
+      jsonLd: collectJsonLd(doc),
+      dataLayerLog: collectDataLayerLog(win),
+      adBlockSuspected: adBlockCheck(win, doc),
+      stackCtx: stackCtx,
       unidentified: unidentifiedScripts(win, srcs, resources),
       limitations: [
         'Server-side Conversions API traffic cannot be seen from a browser.',

@@ -30,6 +30,221 @@ var lastResult = null;
 var activeTab = null;
 var lastWalkText = null;
 
+/* ---------- v3 Wave 3: validator deep links ----------
+ * Official platform manager roots. The link opens the platform's OWN
+ * tool in a new tab — we send nothing to it and pass no page data. */
+var VALIDATOR_LINKS = {
+  meta: { label: 'Meta Events Manager — Test Events', url: 'https://www.facebook.com/events_manager2' },
+  google: { label: 'GA4 — Realtime / DebugView', url: 'https://analytics.google.com/' },
+  google_ads: { label: 'GA4 — Realtime / DebugView', url: 'https://analytics.google.com/' },
+  ga4: { label: 'GA4 — Realtime / DebugView', url: 'https://analytics.google.com/' },
+  tiktok: { label: 'TikTok Events Manager — Test Events', url: 'https://ads.tiktok.com/' },
+  pinterest: { label: 'Pinterest Ads Manager — Conversions', url: 'https://ads.pinterest.com/' },
+  snapchat: { label: 'Snapchat Events Manager', url: 'https://ads.snapchat.com/' },
+  reddit: { label: 'Reddit Ads — Events', url: 'https://ads.reddit.com/' },
+  bing: { label: 'Microsoft Ads — UET Tag Helper', url: 'https://ads.microsoft.com/' },
+  linkedin: { label: 'LinkedIn Campaign Manager — Insight Tag', url: 'https://www.linkedin.com/campaignmanager' }
+};
+
+function validatorLinkFor(sigId) {
+  var v = sigId ? VALIDATOR_LINKS[sigId] : null;
+  if (!v) return null;
+  var b = el('button', 'validator-link', 'Test in the official tool ↗');
+  b.type = 'button';
+  b.title = v.label + ' — opens the platform\'s own tool in a new tab. We don\'t send anything to it.';
+  b.addEventListener('click', function () { chrome.tabs.create({ url: v.url }); });
+  return b;
+}
+
+/* ---------- v3 Wave 3: dark mode (pa_theme, default light) ---------- */
+
+var THEME_KEY = 'pa_theme';
+
+function applyTheme(theme) {
+  var t = theme === 'dark' ? 'dark' : 'light';
+  document.documentElement.setAttribute('data-theme', t);
+  var btn = $('themeToggle');
+  if (btn) {
+    btn.textContent = t === 'dark' ? '☀' : '☾';
+    btn.title = t === 'dark' ? 'Switch to light mode' : 'Switch to dark mode';
+  }
+}
+
+function initTheme() {
+  applyTheme('light');
+  if (!chrome.storage || !chrome.storage.local) return;
+  chrome.storage.local.get([THEME_KEY], function (items) {
+    void chrome.runtime.lastError;
+    applyTheme(items && items[THEME_KEY] === 'dark' ? 'dark' : 'light');
+  });
+}
+
+function toggleTheme() {
+  var next = document.documentElement.getAttribute('data-theme') === 'dark' ? 'light' : 'dark';
+  applyTheme(next);
+  if (!chrome.storage || !chrome.storage.local) return;
+  var obj = {};
+  obj[THEME_KEY] = next;
+  chrome.storage.local.set(obj, function () { void chrome.runtime.lastError; });
+}
+
+/* ---------- v3 Wave 3: re-check reminders (pa_reminders) ----------
+ * A reminder is only ever READ when the popup/panel opens — nothing
+ * runs in the background, no alarms, no notifications. It is a
+ * reminder, never monitoring. */
+
+var REMINDERS_KEY = 'pa_reminders';
+
+function loadReminders(cb) {
+  if (!chrome.storage || !chrome.storage.local) { cb([]); return; }
+  chrome.storage.local.get([REMINDERS_KEY], function (items) {
+    void chrome.runtime.lastError;
+    cb(items && Array.isArray(items[REMINDERS_KEY]) ? items[REMINDERS_KEY] : []);
+  });
+}
+
+function saveReminders(list, cb) {
+  if (!chrome.storage || !chrome.storage.local) { if (cb) cb(); return; }
+  var obj = {};
+  obj[REMINDERS_KEY] = list;
+  chrome.storage.local.set(obj, function () {
+    void chrome.runtime.lastError;
+    if (cb) cb();
+  });
+}
+
+function setReminder(host, days, done) {
+  if (!host) { if (done) done(); return; }
+  loadReminders(function (list) {
+    var kept = list.filter(function (r) { return r && r.host !== host; });
+    kept.push({ host: host, due: Date.now() + days * 86400000 });
+    saveReminders(kept, done);
+  });
+}
+
+function renderReminderBanner() {
+  var wrap = $('reminderBanner');
+  if (!wrap) return;
+  loadReminders(function (list) {
+    wrap.textContent = '';
+    var now = Date.now();
+    var due = list.filter(function (r) {
+      return r && r.host && typeof r.due === 'number' && r.due <= now;
+    });
+    wrap.hidden = due.length === 0;
+    due.forEach(function (r) {
+      var row = el('div', 'reminder-row');
+      row.appendChild(el('span', null, 'Re-audit due: ' + r.host));
+      var dismiss = el('button', 'reminder-dismiss', 'Dismiss');
+      dismiss.type = 'button';
+      dismiss.addEventListener('click', function () {
+        loadReminders(function (fresh) {
+          saveReminders(fresh.filter(function (x) {
+            return !(x && x.host === r.host && x.due === r.due);
+          }), renderReminderBanner);
+        });
+      });
+      row.appendChild(dismiss);
+      wrap.appendChild(row);
+    });
+  });
+}
+
+function buildRemindControls(host) {
+  var wrap = el('div', 'remind-actions');
+  wrap.appendChild(el('span', 'remind-label', 'Re-check reminder:'));
+  [7, 30].forEach(function (days) {
+    var b = el('button', 'remind-btn', 'Remind in ' + days + ' days');
+    b.type = 'button';
+    b.addEventListener('click', function () {
+      setReminder(host, days, function () {
+        b.textContent = 'Reminder set ✓';
+        setTimeout(function () { b.textContent = 'Remind in ' + days + ' days'; }, 1800);
+      });
+    });
+    wrap.appendChild(b);
+  });
+  return wrap;
+}
+
+/* ---------- v3 Wave 3: walk journey templates ----------
+ * Templates only guide the expected-steps checklist. A step counts as
+ * visited when a walked page's URL loosely matches one of its keywords
+ * (substring, case-insensitive); the site root counts as Landing.
+ * Matching is deliberately simple and is never presented as proof. */
+var WALK_TEMPLATES = {
+  ecommerce: {
+    name: 'Ecommerce journey',
+    steps: [
+      { label: 'Landing', keywords: ['home', 'landing'] },
+      { label: 'Product', keywords: ['product'] },
+      { label: 'Cart', keywords: ['cart', 'basket', 'bag'] },
+      { label: 'Checkout', keywords: ['checkout'] },
+      { label: 'Thank-you', keywords: ['thank', 'order-confirm', 'confirmation', 'success'] }
+    ]
+  },
+  leadgen: {
+    name: 'Lead-gen journey',
+    steps: [
+      { label: 'Landing', keywords: ['home', 'landing'] },
+      { label: 'Form page', keywords: ['form', 'lead', 'quote', 'contact', 'apply', 'signup', 'sign-up', 'register'] },
+      { label: 'Thank-you', keywords: ['thank', 'success', 'confirm'] }
+    ]
+  },
+  custom: { name: 'Custom (no labels)', steps: [] }
+};
+var WALK_TEMPLATE_KEY = 'syncopsWalkTemplate';
+var selectedWalkTemplate = 'ecommerce';
+
+function walkStepVisited(step, pages) {
+  return (pages || []).some(function (p) {
+    var u = String((p && p.url) || '').toLowerCase();
+    if (!u) return false;
+    var path = u;
+    try { path = new URL(u).pathname.toLowerCase(); } catch (e) { /* keep raw */ }
+    if (path === '/' || path === '') return step.label === 'Landing';
+    return step.keywords.some(function (k) { return u.indexOf(k) >= 0; });
+  });
+}
+
+function renderWalkSteps(walk) {
+  var wrap = $('walkSteps');
+  if (!wrap) return;
+  var tpl = walk && WALK_TEMPLATES[walk.template] ? WALK_TEMPLATES[walk.template] : null;
+  wrap.textContent = '';
+  if (!tpl || tpl.steps.length === 0) { wrap.hidden = true; return; }
+  wrap.hidden = false;
+  wrap.appendChild(el('p', 'walk-steps-title', tpl.name + ' — expected steps'));
+  var pages = walk.pages || [];
+  tpl.steps.forEach(function (step) {
+    var doneStep = walkStepVisited(step, pages);
+    var row = el('div', 'walk-step' + (doneStep ? ' done' : ''));
+    row.appendChild(el('span', 'walk-step-mark', doneStep ? '✓' : '○'));
+    row.appendChild(el('span', null, step.label + (doneStep ? '' : ' — not visited yet')));
+    wrap.appendChild(row);
+  });
+}
+
+function refreshTemplateChips() {
+  var chips = document.querySelectorAll('#walkTemplates .template-chip');
+  Array.prototype.forEach.call(chips, function (chip) {
+    var on = chip.getAttribute('data-template') === selectedWalkTemplate;
+    chip.className = 'template-chip' + (on ? ' selected' : '');
+    chip.setAttribute('aria-pressed', String(on));
+  });
+}
+
+function selectWalkTemplate(key, persist) {
+  if (!WALK_TEMPLATES[key]) key = 'custom';
+  selectedWalkTemplate = key;
+  refreshTemplateChips();
+  if (persist && chrome.storage && chrome.storage.session) {
+    var obj = {};
+    obj[WALK_TEMPLATE_KEY] = key;
+    chrome.storage.session.set(obj, function () { void chrome.runtime.lastError; });
+  }
+}
+
 function $(id) { return document.getElementById(id); }
 
 function el(tag, className, text) {
@@ -89,7 +304,10 @@ function renderChannelRow(channel, found) {
     }
     (channel.warnings || []).forEach(function (w) {
       row.appendChild(el('div', 'row-warning', '⚠ ' + w));
+      appendWarningExtras(row, channel.id || channel.key, w);
     });
+    var vl = validatorLinkFor(channel.id || channel.key);
+    if (vl) row.appendChild(vl);
   }
   return row;
 }
@@ -124,7 +342,10 @@ function renderExtraTags(result) {
       }
       (t.warnings || []).forEach(function (w) {
         row.appendChild(el('div', 'row-warning', '⚠ ' + w));
+        appendWarningExtras(row, t.id, w);
       });
+      var vl = validatorLinkFor(t.id);
+      if (vl) row.appendChild(vl);
       groups.appendChild(row);
     });
   });
@@ -132,7 +353,19 @@ function renderExtraTags(result) {
 
 function render(result) {
   lastResult = result;
+  computeDupMap(result);
   $('results').hidden = false;
+
+  var abn = $('adBlockNote');
+  if (result.adBlockSuspected === true) {
+    abn.hidden = false;
+    abn.textContent = 'An ad blocker seems active in this browser — some tags may be ' +
+      'blocked and invisible to this audit. For a clean read, re-run in a profile without blockers.';
+  } else {
+    abn.hidden = true;
+    abn.textContent = '';
+  }
+  $('watchSection').hidden = false;
 
   var cov = $('coverage');
   cov.textContent = '';
@@ -164,6 +397,8 @@ function render(result) {
     result.gtm.dataLayerPresent ? ' · dataLayer present' : ' · no dataLayer'));
 
   renderExtraTags(result);
+  renderStackSummary(result);
+  saveLastAudit(result);
 
   var unid = $('unidentifiedSection');
   if (result.unidentified && result.unidentified.length > 0) {
@@ -262,6 +497,39 @@ function fallbackCopy(text, done) {
 
 /* ---------- the single-page audit ---------- */
 
+/* Injects the detector into the active tab and calls done(result, null)
+ * or done(null, errorMessage). Shared by the Audit button and the
+ * consent test's Compare step. */
+function auditActiveTab(done) {
+  chrome.scripting.executeScript(
+    { target: { tabId: activeTab.id }, world: 'MAIN', files: ['signatures.js', 'stack-data.js', 'detector.js'] },
+    function () {
+      if (chrome.runtime.lastError) {
+        done(null, 'Couldn\'t audit this page: ' + chrome.runtime.lastError.message);
+        return;
+      }
+      chrome.scripting.executeScript(
+        {
+          target: { tabId: activeTab.id }, world: 'MAIN',
+          func: function () { return window.__SYNCOPS_AUDIT_RESULT__ || null; }
+        },
+        function (results) {
+          if (chrome.runtime.lastError || !results || !results[0] || !results[0].result) {
+            done(null, 'The audit didn\'t return a result on this page.');
+            return;
+          }
+          var result = results[0].result;
+          if (result.error) {
+            done(null, 'The audit hit a problem on this page: ' + result.error);
+            return;
+          }
+          done(result, null);
+        }
+      );
+    }
+  );
+}
+
 function runAudit() {
   if (!activeTab || !activeTab.id) {
     setStatus('No active tab to audit.', true);
@@ -275,37 +543,15 @@ function runAudit() {
   var btn = $('auditBtn');
   btn.disabled = true;
   setStatus('Auditing…');
-
-  chrome.scripting.executeScript(
-    { target: { tabId: activeTab.id }, world: 'MAIN', files: ['signatures.js', 'detector.js'] },
-    function () {
-      if (chrome.runtime.lastError) {
-        btn.disabled = false;
-        setStatus('Couldn\'t audit this page: ' + chrome.runtime.lastError.message, true);
-        return;
-      }
-      chrome.scripting.executeScript(
-        {
-          target: { tabId: activeTab.id }, world: 'MAIN',
-          func: function () { return window.__SYNCOPS_AUDIT_RESULT__ || null; }
-        },
-        function (results) {
-          btn.disabled = false;
-          if (chrome.runtime.lastError || !results || !results[0] || !results[0].result) {
-            setStatus('The audit didn\'t return a result on this page.', true);
-            return;
-          }
-          var result = results[0].result;
-          if (result.error) {
-            setStatus('The audit hit a problem on this page: ' + result.error, true);
-            return;
-          }
-          setStatus('');
-          render(result);
-        }
-      );
+  auditActiveTab(function (result, err) {
+    btn.disabled = false;
+    if (err) {
+      setStatus(err, true);
+      return;
     }
-  );
+    setStatus('');
+    render(result);
+  });
 }
 
 /* ---------- funnel walk ---------- */
@@ -347,6 +593,7 @@ function showWalkStatus(walk) {
   var pages = walk.pages || [];
   $('walkInfo').textContent = 'Recording on ' + walk.host + ' — ' +
     pages.length + (pages.length === 1 ? ' page' : ' pages') + ' captured';
+  renderWalkSteps(walk);
   var list = $('walkPages');
   list.textContent = '';
   pages.forEach(function (p) {
@@ -404,6 +651,7 @@ function startWalk() {
         var walk = {
           active: true, origin: parsed.origin, host: parsed.host,
           hosts: parsed.hosts, patterns: parsed.patterns,
+          template: selectedWalkTemplate,
           startedAt: new Date().toISOString(), pages: []
         };
         chrome.storage.session.set({ syncopsWalk: walk }, function () {
@@ -508,6 +756,8 @@ function renderWalkReport(walk) {
       ' — these tools do not fire funnel events, so they are not matrix rows.'));
   }
 
+  renderWalkIdConsistency(walk);
+
   var list = $('walkPageList');
   list.textContent = '';
   matrix.pages.forEach(function (p) {
@@ -580,6 +830,292 @@ function computeQuality(result) {
   return { issues: issues, consent: consent, dedup: dedup, score: score };
 }
 
+/* ---------- v3 Wave 2: fix steps, duplicate explainers, consent test,
+   live watcher, walk ID consistency (all SyncOpsQuality-guarded) ---------- */
+
+var currentDupMap = null; /* sigId -> duplicateExplainers entry, per render */
+var CONSENT_BASELINE_KEY = 'pa_consent_baseline';
+var consentBaseline = null; /* { audit, ts } */
+var LIVE_EVENTS_KEY = 'pa_live_events';
+
+function fixEntryFor(code) {
+  if (!Q || !code || !Q.FIX_LIBRARY) return null;
+  var entry = null;
+  try { entry = Q.FIX_LIBRARY[code]; } catch (e) { entry = null; }
+  return entry && Array.isArray(entry.steps) && entry.steps.length > 0 ? entry : null;
+}
+
+function buildFixToggle(code) {
+  var entry = fixEntryFor(code);
+  if (!entry) return null;
+  var wrap = el('div', 'fix-wrap');
+  var btn = el('button', 'link-btn fix-toggle', 'How to fix');
+  btn.type = 'button';
+  btn.setAttribute('aria-expanded', 'false');
+  var box = el('div', 'fix-steps');
+  box.hidden = true;
+  if (entry.title) box.appendChild(el('div', 'fix-title', entry.title));
+  var list = el('ol', 'fix-list');
+  entry.steps.forEach(function (s) { list.appendChild(el('li', null, String(s))); });
+  box.appendChild(list);
+  btn.addEventListener('click', function () {
+    var open = box.hidden;
+    box.hidden = !open;
+    btn.setAttribute('aria-expanded', String(open));
+    btn.textContent = open ? 'Hide fix steps' : 'How to fix';
+  });
+  wrap.appendChild(btn);
+  wrap.appendChild(box);
+  return wrap;
+}
+
+function isDuplicateWarning(text) {
+  return /installed twice|multiple pixels|duplicate/i.test(String(text || ''));
+}
+
+function computeDupMap(result) {
+  currentDupMap = null;
+  if (!Q || typeof Q.duplicateExplainers !== 'function') return;
+  var entries = qCall(function () { return Q.duplicateExplainers(result); });
+  if (!Array.isArray(entries)) return;
+  var map = {};
+  entries.forEach(function (e) {
+    if (e && e.sigId && Array.isArray(e.likely)) map[e.sigId] = e;
+  });
+  currentDupMap = map;
+}
+
+/* Under a duplicate warning: the FIX_LIBRARY steps for DUPLICATE plus the
+ * engine's likely-source lines for that platform. Anything else: nothing. */
+function appendWarningExtras(row, sigId, warningText) {
+  if (!isDuplicateWarning(warningText)) return;
+  var toggle = buildFixToggle('DUPLICATE');
+  if (toggle) row.appendChild(toggle);
+  var entry = currentDupMap && sigId ? currentDupMap[sigId] : null;
+  if (entry) {
+    entry.likely.forEach(function (s) {
+      row.appendChild(el('div', 'dup-likely', 'Likely: ' + s));
+    });
+  }
+}
+
+/* ----- reject-all consent test ----- */
+
+function consentTestAvailable() {
+  return !!(Q && typeof Q.consentTestDiff === 'function');
+}
+
+function refreshConsentTestUI() {
+  var block = $('consentTest');
+  if (!block) return;
+  if (!consentTestAvailable()) { block.hidden = true; return; }
+  block.hidden = false;
+  var has = !!consentBaseline;
+  $('consentTestStartBtn').hidden = has;
+  $('consentTestStep').hidden = !has;
+  $('consentTestCompareBtn').hidden = !has;
+  $('consentTestEndBtn').hidden = !has;
+  if (!has) $('consentTestResults').textContent = '';
+}
+
+function loadConsentBaseline() {
+  if (!chrome.storage || !chrome.storage.session) { refreshConsentTestUI(); return; }
+  chrome.storage.session.get([CONSENT_BASELINE_KEY], function (items) {
+    void chrome.runtime.lastError;
+    var saved = items && items[CONSENT_BASELINE_KEY];
+    if (saved && saved.audit) consentBaseline = saved;
+    refreshConsentTestUI();
+  });
+}
+
+function startConsentTest() {
+  if (!lastResult) return;
+  consentBaseline = { audit: lastResult, ts: new Date().toISOString() };
+  $('consentTestResults').textContent = '';
+  if (chrome.storage && chrome.storage.session) {
+    var obj = {};
+    obj[CONSENT_BASELINE_KEY] = consentBaseline;
+    chrome.storage.session.set(obj, function () { void chrome.runtime.lastError; });
+  }
+  refreshConsentTestUI();
+}
+
+function endConsentTest() {
+  consentBaseline = null;
+  if (chrome.storage && chrome.storage.session) {
+    chrome.storage.session.remove([CONSENT_BASELINE_KEY], function () {
+      void chrome.runtime.lastError;
+    });
+  }
+  refreshConsentTestUI();
+}
+
+function compareConsentTest() {
+  if (!consentBaseline) return;
+  if (!activeTab || !activeTab.id || !isAuditableUrl(activeTab.url)) {
+    setStatus('Open the site you are testing, then press Compare.', true);
+    return;
+  }
+  var btn = $('consentTestCompareBtn');
+  btn.disabled = true;
+  setStatus('Re-auditing after reject…');
+  auditActiveTab(function (result, err) {
+    btn.disabled = false;
+    if (err) { setStatus(err, true); return; }
+    setStatus('');
+    var before = consentBaseline.audit;
+    render(result);
+    renderConsentTestDiff(before, result);
+    refreshConsentTestUI();
+  });
+}
+
+function renderConsentTestDiff(before, after) {
+  var wrap = $('consentTestResults');
+  wrap.textContent = '';
+  var diff = qCall(function () { return Q.consentTestDiff(before, after); });
+  if (!diff) return;
+  function nameFor(id) {
+    var n = sigName(after, id);
+    if (n === id) n = sigName(before, id);
+    return n;
+  }
+  function line(label, ids, cls) {
+    if (!ids || ids.length === 0) return;
+    var row = el('div', 'consent-diff-row ' + cls);
+    row.appendChild(el('span', 'consent-diff-label', label + ': '));
+    row.appendChild(document.createTextNode(
+      ids.map(function (id) { return nameFor(id); }).join(', ')));
+    wrap.appendChild(row);
+  }
+  line('Kept firing after reject', diff.keptFiring, 'leak');
+  line('Stopped', diff.stoppedFiring, 'stopped');
+  line('New after reject', diff.newAfterReject, 'new');
+  if (wrap.childNodes.length === 0) {
+    wrap.appendChild(el('div', 'consent-diff-row',
+      'Nothing fired in either audit — nothing to compare.'));
+  }
+}
+
+/* ----- live event watcher ----- */
+
+function watchErrorLine(text) {
+  var e = $('watchError');
+  if (!text) { e.hidden = true; e.textContent = ''; return; }
+  e.hidden = false;
+  e.textContent = text;
+}
+
+function setWatchUI(watching) {
+  $('watchStartBtn').hidden = watching;
+  $('watchStopBtn').hidden = !watching;
+  $('watchStatus').hidden = !watching;
+}
+
+function startWatch() {
+  watchErrorLine('');
+  if (!chrome.scripting || !chrome.scripting.executeScript) {
+    watchErrorLine('Live watching is not available in this browser.');
+    return;
+  }
+  if (!activeTab || !activeTab.id || !isAuditableUrl(activeTab.url)) {
+    watchErrorLine('Open a normal website first — browser pages can\'t be watched.');
+    return;
+  }
+  if (chrome.storage && chrome.storage.session) {
+    var obj = {};
+    obj[LIVE_EVENTS_KEY] = [];
+    chrome.storage.session.set(obj, function () { void chrome.runtime.lastError; });
+  }
+  var tabId = activeTab.id;
+  chrome.scripting.executeScript(
+    { target: { tabId: tabId }, world: 'MAIN', files: ['watcher.js'] },
+    function () {
+      if (chrome.runtime.lastError) {
+        watchErrorLine('Couldn\'t start watching on this page: ' + chrome.runtime.lastError.message);
+        return;
+      }
+      /* watch-bridge.js runs in the default (ISOLATED) world. */
+      chrome.scripting.executeScript(
+        { target: { tabId: tabId }, files: ['watch-bridge.js'] },
+        function () {
+          if (chrome.runtime.lastError) {
+            watchErrorLine('Couldn\'t start watching on this page: ' + chrome.runtime.lastError.message);
+            return;
+          }
+          setWatchUI(true);
+        }
+      );
+    }
+  );
+}
+
+function stopWatch() {
+  if (activeTab && activeTab.id && chrome.scripting && chrome.scripting.executeScript) {
+    chrome.scripting.executeScript(
+      {
+        target: { tabId: activeTab.id }, world: 'MAIN',
+        func: function () { window.__syncopsWatchStop = true; }
+      },
+      function () { void chrome.runtime.lastError; }
+    );
+  }
+  setWatchUI(false);
+}
+
+/* ----- walk ID consistency ----- */
+
+function renderWalkIdConsistency(walk) {
+  var wrap = $('walkIdConsistency');
+  wrap.textContent = '';
+  if (!Q || typeof Q.idConsistency !== 'function') return;
+  var pages = walk.pages || [];
+  if (pages.length < 2) return;
+  var steps = pages.map(function (p) {
+    return {
+      label: p.url, url: p.url,
+      audit: {
+        tags: (p.platforms || []).map(function (pl) {
+          return { id: pl.id, found: true, ids: pl.ids || [] };
+        })
+      }
+    };
+  });
+  var rows = qCall(function () { return Q.idConsistency(steps); });
+  if (!Array.isArray(rows) || rows.length === 0) return;
+  var nameById = {};
+  pages.forEach(function (p) {
+    (p.platforms || []).forEach(function (pl) {
+      if (pl && pl.id) nameById[pl.id] = pl.name || pl.id;
+    });
+  });
+  wrap.appendChild(el('h2', 'group-title', 'ID consistency across the walk'));
+  var inconsistent = rows.filter(function (r) { return r && r.consistent === false; });
+  if (inconsistent.length === 0) {
+    wrap.appendChild(el('p', 'idc-ok', '✓ Same IDs on every page walked'));
+    return;
+  }
+  inconsistent.forEach(function (r) {
+    var row = el('div', 'idc-row');
+    row.appendChild(el('div', 'idc-name',
+      (nameById[r.sigId] || r.sigId) + ' — different IDs on different pages'));
+    var labels = Object.keys(r.perStep || {});
+    var ref = null;
+    labels.forEach(function (label) {
+      var ids = (r.perStep[label] || []).slice().sort().join(',');
+      if (ref === null) { ref = ids; return; }
+      if (ids !== ref) {
+        var line = el('div', 'idc-step');
+        line.appendChild(el('span', 'idc-step-label', label + ': '));
+        line.appendChild(document.createTextNode(
+          (r.perStep[label] || []).join(', ') || 'none'));
+        row.appendChild(line);
+      }
+    });
+    wrap.appendChild(row);
+  });
+}
+
 function renderScore(result, bundle) {
   var section = $('scoreSection');
   if (!bundle.score) { section.hidden = true; return; }
@@ -613,6 +1149,8 @@ function renderPayload(result, bundle) {
   $('payloadEmpty').hidden = bundle.issues.length > 0;
   bundle.issues.forEach(function (issue) {
     var sev = String(issue.severity || 'low').toLowerCase();
+    if (sev === 'error') sev = 'high';
+    if (sev === 'warn') sev = 'medium';
     var row = el('div', 'issue-row sev-' + (sev === 'high' || sev === 'medium' ? sev : 'low'));
     var head = el('div', 'issue-head');
     head.appendChild(el('span', 'issue-sev', sev === 'high' ? '✕' : sev === 'medium' ? '⚠' : 'ℹ'));
@@ -620,6 +1158,8 @@ function renderPayload(result, bundle) {
     if (issue.event) head.appendChild(el('span', 'issue-event', issue.event));
     row.appendChild(head);
     row.appendChild(el('div', 'issue-msg', issue.message || issue.code || ''));
+    var toggle = buildFixToggle(issue.code);
+    if (toggle) row.appendChild(toggle);
     list.appendChild(row);
   });
 }
@@ -663,6 +1203,7 @@ function renderConsent(result, bundle) {
           .filter(Boolean).join(' · ')));
     }
   }
+  refreshConsentTestUI();
 }
 
 function renderDedup(result, bundle) {
@@ -784,6 +1325,7 @@ function renderHistoryList(entries) {
       if (entry.host !== lastHost) {
         lastHost = entry.host;
         list.appendChild(el('p', 'history-host', entry.host || 'unknown host'));
+        if (entry.host) list.appendChild(buildRemindControls(entry.host));
       }
       var row = el('div', 'history-row');
       row.appendChild(el('span', 'history-date', new Date(entry.ts).toLocaleString()));
@@ -889,6 +1431,89 @@ function renderQuality(result) {
   });
 }
 
+/* ---------- v3: tech stack summary + last-audit hand-off to the panel ---------- */
+
+var LAST_AUDIT_KEY = 'pa_last_audit';
+var popupStackMatcher = null; /* built lazily, once */
+
+function getPopupStackMatcher() {
+  if (popupStackMatcher) return popupStackMatcher;
+  if (typeof SyncOpsStack === 'undefined' || typeof SyncOpsStackData === 'undefined') return null;
+  if (!SyncOpsStackData || !Array.isArray(SyncOpsStackData.STACK)) return null;
+  try {
+    if (typeof SyncOpsStack.createMatcher === 'function') {
+      popupStackMatcher = SyncOpsStack.createMatcher(SyncOpsStackData.STACK);
+    } else if (typeof SyncOpsStack.buildIndex === 'function' &&
+               typeof SyncOpsStack.match === 'function') {
+      var index = SyncOpsStack.buildIndex(SyncOpsStackData.STACK);
+      popupStackMatcher = {
+        match: function (ctx) { return SyncOpsStack.match(ctx, index); }
+      };
+    }
+  } catch (e) {
+    return null;
+  }
+  return popupStackMatcher;
+}
+
+function renderStackSummary(result) {
+  var section = $('stackSection');
+  var top = $('stackTop');
+  var note = $('stackNote');
+  section.hidden = false;
+  top.textContent = '';
+  note.textContent = '';
+
+  if (!result.stackCtx) {
+    note.textContent = 'Stack data unavailable on this page.';
+    return;
+  }
+  var matcher = getPopupStackMatcher();
+  if (!matcher) {
+    note.textContent = 'Stack profiler unavailable in this build.';
+    return;
+  }
+  var detections = [];
+  try { detections = matcher.match(result.stackCtx) || []; } catch (e) { detections = []; }
+
+  detections.slice(0, 8).forEach(function (d) {
+    var row = el('div', 'stack-line');
+    row.appendChild(el('span', 'stack-line-name', d.name || d.id || 'unknown'));
+    row.appendChild(el('span', 'stack-line-cat', d.category || ''));
+    top.appendChild(row);
+  });
+  if (detections.length > 8) {
+    note.textContent = '+' + (detections.length - 8) + ' more in the side panel — ' +
+      'with the evidence that proved each one.';
+  } else if (detections.length > 0) {
+    note.textContent = detections.length +
+      (detections.length === 1 ? ' technology' : ' technologies') +
+      ' detected — the side panel shows the evidence for each.';
+  } else {
+    note.textContent = 'No technologies in the current dataset matched this page.';
+  }
+}
+
+function saveLastAudit(result) {
+  if (!chrome.storage || !chrome.storage.local) return;
+  var obj = {};
+  obj[LAST_AUDIT_KEY] = result;
+  chrome.storage.local.set(obj, function () { void chrome.runtime.lastError; });
+}
+
+function openSidePanel() {
+  try {
+    if (!chrome.sidePanel || !chrome.sidePanel.open) return;
+    chrome.windows.getCurrent(function (win) {
+      if (!win || typeof win.id !== 'number') return;
+      try {
+        var p = chrome.sidePanel.open({ windowId: win.id });
+        if (p && typeof p.catch === 'function') p.catch(function () { /* ignore */ });
+      } catch (e) { /* sidePanel unavailable */ }
+    });
+  } catch (e) { /* sidePanel unavailable */ }
+}
+
 /* ---------- init ---------- */
 
 document.addEventListener('DOMContentLoaded', function () {
@@ -896,7 +1521,27 @@ document.addEventListener('DOMContentLoaded', function () {
     $('versionText').textContent = 'v' + chrome.runtime.getManifest().version;
   } catch (e) { /* manifest unavailable — leave the placeholder */ }
 
+  initTheme();
+  $('themeToggle').addEventListener('click', toggleTheme);
+  renderReminderBanner();
+
+  var templateChips = document.querySelectorAll('#walkTemplates .template-chip');
+  Array.prototype.forEach.call(templateChips, function (chip) {
+    chip.addEventListener('click', function () {
+      selectWalkTemplate(chip.getAttribute('data-template'), true);
+    });
+  });
+  refreshTemplateChips();
+  if (chrome.storage && chrome.storage.session) {
+    chrome.storage.session.get([WALK_TEMPLATE_KEY], function (items) {
+      void chrome.runtime.lastError;
+      var saved = items && items[WALK_TEMPLATE_KEY];
+      if (saved && WALK_TEMPLATES[saved]) selectWalkTemplate(saved, false);
+    });
+  }
+
   $('auditBtn').addEventListener('click', runAudit);
+  $('openPanelBtn').addEventListener('click', openSidePanel);
   $('rubricToggle').addEventListener('click', function () {
     var list = $('rubricList');
     var open = list.hidden;
@@ -932,6 +1577,12 @@ document.addEventListener('DOMContentLoaded', function () {
     e.preventDefault();
     chrome.tabs.create({ url: EXTENSION_PAGE_URL });
   });
+  $('consentTestStartBtn').addEventListener('click', startConsentTest);
+  $('consentTestCompareBtn').addEventListener('click', compareConsentTest);
+  $('consentTestEndBtn').addEventListener('click', endConsentTest);
+  $('watchStartBtn').addEventListener('click', startWatch);
+  $('watchStopBtn').addEventListener('click', stopWatch);
+  loadConsentBaseline();
   $('walkBtn').addEventListener('click', startWalk);
   $('stopWalkBtn').addEventListener('click', stopWalk);
   $('discardWalkBtn').addEventListener('click', discardWalk);
