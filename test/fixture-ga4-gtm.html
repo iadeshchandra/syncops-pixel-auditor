@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Pixel Auditor Fixture — GA4 + GTM only (FAKE IDs)</title>
+</head>
+<body>
+  <h1>Fixture: GA4 + GTM only</h1>
+  <p>
+    Only Google is stubbed here (one GA4 property, one GTM container, FAKE IDs).
+    The auditor should report coverage of 1 of 7 channels, list every other
+    channel as not found, and show the GTM container in the infrastructure row.
+    Script tags point at <code>example.invalid</code> and never load.
+  </p>
+
+  <script src="https://example.invalid/gtm.js?id=GTM-ONLYGTM"></script>
+
+  <script>
+    window.dataLayer = [
+      { event: 'gtm.js', 'gtm.start': 1700000000000 },
+      ['config', 'G-ONLYGA4'],
+      { event: 'page_view' }
+    ];
+    window.gtag = function () { window.dataLayer.push(Array.prototype.slice.call(arguments)); };
+    window.google_tag_manager = {
+      'GTM-ONLYGTM': {},
+      'G-ONLYGA4': {}
+    };
+  </script>
+</body>
+</html>

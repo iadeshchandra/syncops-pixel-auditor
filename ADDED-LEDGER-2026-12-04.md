@@ -1,0 +1,43 @@
+# Pixel Auditor — Everything That Exists & Everything Added (ledger, 4 Dec 2026, 20:40 +06)
+
+Status key: **LIVE** = on the public site · **BUILT** = in the extension code, checks pass · **READY** = prepared package, waiting on integration/owner · **PENDING** = not done yet.
+
+## A. Extension core (v2.0.0, built 2 Dec) — BUILT, 128/128 checks
+
+- 33-signature detection (Ad 14, Analytics 7, Tag manager 1, Experience & CRM 5, Consent 3, Chat 3) + GTM infrastructure row
+- Triple-signal proof (global / script / network) with per-tag signal chips
+- Exact IDs (GA4 vs Google Ads separated), 14 queue extractors, events mapped to the 9 standard funnel events for 11 readable platforms
+- Duplicate-pixel + multiple-pixel warnings; unidentified scripts by hostname (max 15, never guessed)
+- Coverage counts: core 7 channels + x-of-33 overall
+- Funnel walk: per-domain permission (apex + www), session content scripts, compact page records in session storage, platforms × 9-events matrix (grid + aligned text), also-found list, full teardown on stop/discard
+- Copyable plain-text reports (single-page + walk), honesty limitations inside every result object
+- Deep Test doors in both report views
+- Privacy architecture: no network calls (test-enforced), no standing host access, activeTab-only audits, textContent-only rendering
+- Test suite: 128 checks, 5 layers, 3 fixtures; owner load-test runbook; store listing pack
+
+## B. Added TODAY in the extension code — BUILT
+
+- Popup footer version line: "v2.0.0 — check for updates" → /extensions/pixel-auditor (popup.html/css/js). Checks re-run after the change: 128/128.
+
+## C. Added TODAY on the SyncOps site (by the SyncOps chat) — LIVE
+
+- Scan-first funnel page at /tools/pixel-auditor (commit 1199fd6): scan as hero; found-vs-missing across the 33 signatures with the honest rule that only 12 can be judged from source — the rest say "Source scan can't see this", never fake "missing"; plain-words gap summary; service-line recommendation from the gaps; ORDER exit into the hire flow with the scan attached to the lead (source `pixel-auditor-scan`); extension launch-list exit
+- Exits fix (commit 59536a9): both exit doors now also appear under the app-shell (no-verdict) and couldn't-read states, as shared components, honesty wording unchanged
+- Real-store proof (honest, partial): Brooklinen + Gymshark = app-shell no-verdict; Allbirds = couldn't-read; re-proof after the exits fix was running at last report
+
+## D. Added TODAY as prepared packages — READY (this chat)
+
+- Dedicated extension chat (owns code/repo/content end-to-end)
+- Distribution design: one page, two install channels (Store + direct ZIP), one console switch (store_status / store_url / current_version / zip_url); download never email-gated; mega menu record-driven, never hand-coded
+- Extensions hub + page spec v1 (758 lines)
+- Pixel Auditor page content pack v2 (849 lines): all 8 sections in order, 17 paste-ready copy blocks, 10-screenshot plan
+- Console seed record (JSON, 6 blocks incl. store-listing mirror) + integrator notes — pours straight into the future Extensions tab; unknown links left null with notes, never guessed
+- FEATURES-GAPS-AUDIT-2026-12-04.md and ARCHITECTURE.md (this folder)
+
+## E. Still PENDING (nothing here is done until it says so)
+
+- GitHub repo `syncops-pixel-auditor` + v2.0.0 Release with the canonical ZIP (fires with owner on screen)
+- Extensions hub (/extensions) + /extensions/pixel-auditor page integration, and the console Extensions tab itself (SyncOps chat builds; seed record ready)
+- 10–11 real screenshots (owner's Chrome, after load test)
+- Owner load test → $5 Chrome Web Store developer registration → store submission (owner-hand gates)
+- v2.1 improvements (from the gaps audit): persist last audit, why-it-matters lines, walk "capture now" for interaction events, Consent Mode readout, JSON export

@@ -1,0 +1,93 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Pixel Auditor Fixture — All Channels (FAKE IDs)</title>
+</head>
+<body>
+  <h1>Fixture: all seven channels stubbed</h1>
+  <p>
+    Every pixel below is a hand-written stub with a FAKE ID. Nothing on this page
+    loads a real platform library and nothing is sent anywhere — the script tags
+    point at <code>example.invalid</code> on purpose and simply fail to load.
+    The Meta pixel is deliberately initialised <strong>twice with the same ID</strong>
+    so the auditor's duplicate warning can be proven.
+  </p>
+
+  <!-- Script tags carry the real URL shapes so script-src detection is exercised,
+       but on example.invalid so no real library ever loads. -->
+  <script src="https://example.invalid/fbevents.js"></script>
+  <script src="https://example.invalid/gtm.js?id=GTM-FAKE123"></script>
+  <script src="https://example.invalid/events.js?sdkid=CTIKTOKFAKE123&lib=ttq"></script>
+  <script src="https://example.invalid/ct/core.js"></script>
+  <script src="https://example.invalid/scevent.min.js"></script>
+  <script src="https://example.invalid/ads/pixel.js"></script>
+  <script src="https://example.invalid/bat.js?ti=87654321"></script>
+
+  <script>
+    /* ---- Meta (fbq): init TWICE with the same fake ID (the deliberate duplicate) ---- */
+    window.fbq = function () { window.fbq.queue.push(Array.prototype.slice.call(arguments)); };
+    window.fbq.queue = [
+      ['init', '111111111111111'],
+      ['track', 'PageView'],
+      ['init', '111111111111111'],
+      ['track', 'ViewContent'],
+      ['track', 'AddToCart']
+    ];
+    window._fbq = window.fbq;
+
+    /* ---- Google (gtag / dataLayer / GTM registry) ---- */
+    window.dataLayer = [
+      { event: 'gtm.js', 'gtm.start': 1700000000000 },
+      ['config', 'G-FAKE12345'],
+      ['config', 'AW-FAKE67890'],
+      { event: 'page_view' },
+      { event: 'purchase', value: 99.0, currency: 'USD' }
+    ];
+    window.gtag = function () { window.dataLayer.push(Array.prototype.slice.call(arguments)); };
+    window.google_tag_manager = {
+      'GTM-FAKE123': {},
+      'G-FAKE12345': {},
+      'AW-FAKE67890': {}
+    };
+
+    /* ---- TikTok (ttq) ---- */
+    window.ttq = {
+      _i: { 'CTIKTOKFAKE123': {} },
+      queue: [
+        ['track', 'ViewContent'],
+        ['track', 'CompletePayment']
+      ]
+    };
+
+    /* ---- Pinterest (pintrk) ---- */
+    window.pintrk = function () { window.pintrk.queue.push(Array.prototype.slice.call(arguments)); };
+    window.pintrk.queue = [
+      ['load', '1234567890123'],
+      ['track', 'pagevisit'],
+      ['track', 'checkout']
+    ];
+
+    /* ---- Snapchat (snaptr) ---- */
+    window.snaptr = function () { window.snaptr.queue.push(Array.prototype.slice.call(arguments)); };
+    window.snaptr.queue = [
+      ['init', '00000000-1111-2222-3333-444444444444', {}],
+      ['track', 'PAGE_VIEW'],
+      ['track', 'ADD_CART']
+    ];
+
+    /* ---- Reddit (rdt) ---- */
+    window.rdt = function () { window.rdt.callQueue.push(Array.prototype.slice.call(arguments)); };
+    window.rdt.callQueue = [
+      ['init', 't2_fake_reddit'],
+      ['track', 'PageVisit'],
+      ['track', 'Lead']
+    ];
+
+    /* ---- Bing UET (uetq) ---- */
+    window.uetq = [
+      ['event', 'page_view', {}]
+    ];
+  </script>
+</body>
+</html>

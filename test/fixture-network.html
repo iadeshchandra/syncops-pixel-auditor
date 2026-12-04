@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Pixel Auditor Fixture — v2 signals (FAKE IDs)</title>
+</head>
+<body>
+  <h1>Fixture: v2 signature engine — network signals, new platforms, unidentified</h1>
+  <p>
+    Everything here is a stub with FAKE IDs; script tags point at the real
+    URL shapes but nothing is actually loaded or sent. This page proves:
+    Meta / TikTok / Bing / Google detected from the resource log alone
+    (no page global at all), X and LinkedIn IDs from their queues, Matomo
+    and Klaviyo events from their queues, Clarity / Hotjar / Tawk IDs,
+    OneTrust and Usercentrics presence — and one deliberately unknown
+    third-party script host that must be reported as unidentified.
+  </p>
+
+  <script src="https://www.clarity.ms/tag/abc123def"></script>
+  <script src="https://static.hotjar.com/c/hotjar-424242.js?sv=6"></script>
+  <script src="https://app.usercentrics.eu/browser-ui/latest/bundle.js"></script>
+  <script src="https://embed.tawk.to/60a1b2c3d4e5f6a7b8c9d0e1/default"></script>
+  <script src="https://cdn.unknown-widget.example/widget.js"></script>
+
+  <script>
+    /* ---- X / Twitter (twq): config carries the pixel ID; event IDs are opaque ---- */
+    window.twq = function () { window.twq.queue.push(Array.prototype.slice.call(arguments)); };
+    window.twq.queue = [
+      ['config', 'tw-abc123'],
+      ['event', 'tw-abc123-oe61p', {}]
+    ];
+
+    /* ---- LinkedIn Insight: partner IDs live in a plain global array ---- */
+    window._linkedin_data_partner_ids = ['1234567'];
+    window.lintrk = function () {};
+
+    /* ---- Matomo (_paq): site ID + two mapped ecommerce/page methods ---- */
+    window._paq = [
+      ['setSiteId', '7'],
+      ['trackPageView'],
+      ['trackEcommerceOrder', '1001', 99.0]
+    ];
+
+    /* ---- Klaviyo (_learnq): two mapped commerce events ---- */
+    window._learnq = [
+      ['track', 'Viewed Product', { Title: 'Fixture Shoe' }],
+      ['track', 'Placed Order', { value: 99.0 }]
+    ];
+
+    /* ---- OneTrust + Tawk.to + Hotjar settings globals ---- */
+    window.OneTrust = { AllowAll: function () {} };
+    window.Tawk_API = {};
+    window._hjSettings = { hjid: 424242, hjsv: 6 };
+    window.hj = function () {};
+
+    /* ---- The resource log: fired beacons, incl. pixels with NO global ----
+       Meta, TikTok, Bing and Google exist ONLY here on this page. */
+    window.performance = {
+      getEntriesByType: function (type) {
+        if (type !== 'resource') return [];
+        return [
+          { name: 'https://www.facebook.com/tr?id=999888777&ev=PageView', initiatorType: 'img' },
+          { name: 'https://analytics.tiktok.com/api/v2/pixel', initiatorType: 'img' },
+          { name: 'https://bat.bing.com/action/0?ti=87654321', initiatorType: 'img' },
+          { name: 'https://www.google-analytics.com/g/collect?v=2&tid=G-NETONLY1', initiatorType: 'beacon' },
+          { name: 'https://cdn.unknown-widget.example/widget.js', initiatorType: 'script' }
+        ];
+      }
+    };
+  </script>
+</body>
+</html>

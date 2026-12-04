@@ -1,0 +1,291 @@
+{
+  "identity": {
+    "slug": "pixel-auditor",
+    "name": "SyncOps Pixel Auditor",
+    "tagline": "See which ad pixels are really on this page",
+    "shortDescription": "Audit every pixel & tag on a page — 30+ platforms, duplicates & events, plus funnel-walk coverage. Honest about CAPI limits.",
+    "icon": "icons/icon128.png",
+    "icon_note": "The 128 px store icon already in the extension package (icons/icon128.png) — reuse as the page's product icon and the hub card icon. Source: content pack v2 §13.2 closing note.",
+    "version": "2.0.0",
+    "browsers": [
+      "Chrome"
+    ],
+    "priceLabel": "Free",
+    "category": "Developer Tools"
+  },
+  "visibility": {
+    "visible": true,
+    "archived": false,
+    "order": 1,
+    "featured": true,
+    "featured_note": "order 1 / featured: Pixel Auditor is currently the only extension in the hub (v1 spec §12.3, content pack v2 §0.1). Reorder from the console when a second extension ships."
+  },
+  "distribution": {
+    "store_status": "pre-store",
+    "store_url": null,
+    "store_url_note": "Null until the Chrome Web Store listing is public. Set together with store_status: 'live' in the same console save — the flip is data-only (content pack v2 §2.2).",
+    "current_version": "2.0.0",
+    "zip_url": null,
+    "zip_url_note": "Filled with the VERIFIED GitHub Release v2.0.0 asset URL at integration time — verify the exact live asset URL and filename against the live Release (repo iadeshchandra/syncops-pixel-auditor, tag v2.0.0) and use it verbatim. Never guess or construct this URL. Do not ship the download button before the Release asset is verified live (content pack v2 §3.2). The site button either links this Release asset directly (preferred) or mirrors the identical bytes with a matching SHA-256 (§3.1).",
+    "github_repo_url": null,
+    "github_repo_url_note": "Filled when the repo is live and its public URL has been verified at integration time. Expected: https://github.com/iadeshchandra/syncops-pixel-auditor — marked verify-at-integration, never constructed (content pack v2 §11 Block V2-16, §3.2). Blocks only the 'Read the code yourself' GitHub link on the page.",
+    "download_label": "Download the extension (.zip)",
+    "store_chip_text": "Store listing in preparation",
+    "changelog": [
+      {
+        "version": "2.0.0",
+        "date": null,
+        "notes": "First public release. 33-signature audit across six families with three-signal detection (page globals, loader scripts, page resource log), exact pixel and container IDs, duplicate and multiple-ID warnings, standard events observed, unidentified third-party scripts listed by hostname, and the funnel walk with its platforms × funnel-events coverage matrix. Browser-side only — cannot see server-side Conversions API, and says so on its face."
+      }
+    ],
+    "changelog_note": "date is null until the GitHub Release v2.0.0 is actually shipped; fill it with the real release date in the same console save that sets zip_url (see SEED-RECORD-NOTES.md for the version-publish flow)."
+  },
+  "pageContent": {
+    "hero": {
+      "headline": "See which pixels and tags are really on your page — in one click.",
+      "subline": "Pixel Auditor inspects the page you are looking at, in your own browser, and reports the browser tags that are actually installed — across 33 known signatures, with exact IDs, duplicates flagged, and the events each tag genuinely saw. Then it walks your whole funnel and shows you the coverage matrix.",
+      "coverageSummary": "33 known signatures in six families — Ad platforms 14 (Meta, Google Ads & GA4, TikTok, Pinterest, Snapchat, Reddit, Bing UET / Microsoft Ads, X / Twitter, LinkedIn Insight, Quora, Taboola, Outbrain, Criteo, Amazon Ads) · Analytics 7 (Segment, Adobe Analytics / Launch, Matomo, Plausible, Mixpanel, Amplitude, Heap) · Tag managers 1 (Tealium — plus Google Tag Manager containers, detected as infrastructure, not counted in the 33) · Experience & CRM 5 (Klaviyo, Microsoft Clarity, Hotjar, FullStory, HubSpot) · Consent 3 (OneTrust, Cookiebot, Usercentrics) · Chat 3 (Tawk.to, Intercom, Crisp). Free · Chrome · No account, no sign-up, nothing collected."
+    },
+    "installSteps": [
+      {
+        "n": 1,
+        "title": "Download the ZIP and unzip it.",
+        "body": "You get one folder. Keep it somewhere it can stay — Chrome loads the extension from this folder, so don't delete or move it afterwards.",
+        "screenshotRef": "I-1"
+      },
+      {
+        "n": 2,
+        "title": "Open chrome://extensions",
+        "body": "Type or paste chrome://extensions into Chrome's address bar and press Enter.",
+        "screenshotRef": "I-2"
+      },
+      {
+        "n": 3,
+        "title": "Turn on Developer mode (top-right)",
+        "body": "Use the Developer mode toggle at the top right of that page.",
+        "screenshotRef": "I-3"
+      },
+      {
+        "n": 4,
+        "title": "Click “Load unpacked” and select the folder that contains manifest.json",
+        "body": "The Load unpacked button appears once Developer mode is on. In the folder picker, select the unzipped folder — the one that contains manifest.json.",
+        "screenshotRef": "I-4"
+      },
+      {
+        "n": 5,
+        "title": "Pin the icon",
+        "body": "Click the puzzle-piece icon on Chrome's toolbar, then the pin next to SyncOps Pixel Auditor, so it's always one click away.",
+        "screenshotRef": "I-5"
+      }
+    ],
+    "useSteps": [
+      {
+        "n": 1,
+        "title": "Open any page",
+        "body": "Your store, a product page, a checkout, any site you want to check."
+      },
+      {
+        "n": 2,
+        "title": "Click the Pixel Auditor icon",
+        "body": "On Chrome's toolbar (you pinned it in step 5 of the install — it's the green pulse)."
+      },
+      {
+        "n": 3,
+        "title": "Click “Audit this page.”",
+        "body": "You get the result on the spot: found or missing for every known tag, the exact pixel and container IDs installed (GA4 and Google Ads IDs reported separately, never lumped together), the standard events observed on the page — only the ones that genuinely fired — warnings that matter (including the same pixel installed twice), unidentified third-party scripts listed by hostname, and which signals proved each tag. One click on Copy audit report copies the whole audit as plain text."
+      }
+    ],
+    "funnelWalk": "The funnel walk — the whole journey, not one page. In the popup's Funnel walk box: type a domain and click Start funnel walk (Chrome asks for permission for that domain only — allow it); walk the funnel like a buyer — home, product, cart, checkout — with every page audited as it loads; then click Stop & build report. You get a coverage matrix — platforms × funnel events — showing exactly which platform saw your AddToCart, and which never saw your Purchase. Stopping the walk removes the recording scripts and the domain permission. Steps you did not visit are not audited — and the report says so. The walk report copies as plain text too, matrix included.",
+    "updateNote": "How updates reach you depends on how you installed. From the Chrome Web Store: nothing to do — Chrome updates the extension automatically. From the direct download: direct installs don't auto-update. When a new version is released, updating takes a minute: (1) download the new ZIP (the button in the Install section always serves the current version) and unzip it; (2) open chrome://extensions and remove the old install — click Remove on the SyncOps Pixel Auditor card; (3) click Load unpacked and select the new folder — the one that contains manifest.json. The popup carries a small version line — “v2.0.0 — check for updates” — that links back to the extension page; if the version shown on the page is higher than the one in your popup, an update is waiting.",
+    "removeLine": "To remove Pixel Auditor, open chrome://extensions, find SyncOps Pixel Auditor, and click Remove — it collected nothing while it was installed, so there is nothing left behind to clean up.",
+    "troubleshooting": [
+      {
+        "problem": "The folder won't select — or Chrome says the folder is invalid",
+        "fix": "You picked the wrong folder. Load unpacked needs the folder that contains manifest.json — not the .zip file itself, and not a folder one level above or below it. Unzip the download first, open the unzipped folder, and check you can see manifest.json inside it; then select that folder."
+      },
+      {
+        "problem": "Chrome shows a Developer-mode extension warning when it starts",
+        "fix": "That's normal for direct installs. Chrome reminds you that an extension loaded through Developer mode is installed — it is not an error, and nothing is wrong with the extension. You can dismiss it. The Chrome Web Store version doesn't show this warning."
+      },
+      {
+        "problem": "There is no Developer mode toggle",
+        "fix": "You're not on desktop Chrome. The toggle exists only in Chrome on a computer — it isn't there on a phone or tablet, and on a managed work computer your IT admin may have switched Developer mode off entirely. Use a personal computer, or — once its listing is live — install from the Chrome Web Store instead, which needs no Developer mode."
+      }
+    ],
+    "honesty": {
+      "limits": [
+        "This auditor sees browser-side pixels on the page — in a single-page audit, and on the pages you visit during a funnel walk.",
+        "The server-side half — Conversions API — cannot be seen from a browser. It is verified inside each platform's own test tools. Any tool that claims to confirm your CAPI from a browser scan is guessing; this one tells you so on its face.",
+        "It also cannot see pixels inside cross-origin iframes, or events that fire after you click Audit. Events listed are the ones observed during your visit or walk — steps you did not visit are not audited."
+      ],
+      "privacy": [
+        "Audits run only when you click. Funnel-walk recordings live in your browser's session storage, on your machine only, and disappear when you stop the walk or close the browser.",
+        "No data is collected, nothing is sent anywhere — the extension makes no network calls at all — and there is nothing to sign up for."
+      ]
+    },
+    "orderDoor": {
+      "headline": "Want the server-side half checked properly?",
+      "body": "Pixel Auditor covers the browser side, honestly and for free. The server-side half — Conversions API — can't be seen from a browser at all; checking it properly means verifying it inside each platform's own test tools, as a structured audit, with the findings in writing. That is the Deep Test.",
+      "ctaLabel": "Get the server-side half checked → Deep Test",
+      "url": "/services/deep-test"
+    },
+    "screenshots": [
+      {
+        "ref": "H-1",
+        "filename": "pixel-auditor-hero-full-result.webp",
+        "subject": "test/fixture.html audited: “7 of 7 channels found”, all seven rows with IDs, events and signal chips",
+        "alt": "Pixel Auditor popup showing all seven core channels found on a test page, with pixel IDs, events and detection signals",
+        "caption": "Every core channel on one page — found, with its ID and the events it saw. Test page with sample IDs.",
+        "status": "pending-owner-chrome-capture"
+      },
+      {
+        "ref": "H-2",
+        "filename": "pixel-auditor-hero-coverage-matrix.webp",
+        "subject": "Finished walk report on a real store funnel: platforms × events grid with ✓ and — cells + legend",
+        "alt": "Pixel Auditor funnel-walk coverage matrix — platforms as rows, funnel events as columns, ticks where each platform saw each event",
+        "caption": "The coverage matrix: which platform saw your AddToCart — and which never saw your Purchase.",
+        "status": "pending-owner-chrome-capture"
+      },
+      {
+        "ref": "I-1",
+        "filename": "pixel-auditor-install-1-download-unzip.webp",
+        "subject": "The downloaded ZIP and the unzipped folder beside it, with manifest.json visible inside the folder",
+        "alt": "The downloaded Pixel Auditor ZIP unzipped, showing the folder that contains manifest.json",
+        "caption": "Step 1 — Download the ZIP and unzip it. The folder you'll select is the one containing manifest.json.",
+        "status": "pending-owner-chrome-capture"
+      },
+      {
+        "ref": "I-2",
+        "filename": "pixel-auditor-install-2-extensions-page.webp",
+        "subject": "Chrome at chrome://extensions, address bar showing the URL",
+        "alt": "Chrome's extensions page, opened by typing chrome://extensions in the address bar",
+        "caption": "Step 2 — Open chrome://extensions in Chrome's address bar.",
+        "status": "pending-owner-chrome-capture"
+      },
+      {
+        "ref": "I-3",
+        "filename": "pixel-auditor-install-3-developer-mode.webp",
+        "subject": "The Developer mode toggle at the top right of chrome://extensions, switched on",
+        "alt": "The Developer mode toggle at the top right of Chrome's extensions page, switched on",
+        "caption": "Step 3 — Turn on Developer mode, top-right.",
+        "status": "pending-owner-chrome-capture"
+      },
+      {
+        "ref": "I-4",
+        "filename": "pixel-auditor-install-4-load-unpacked.webp",
+        "subject": "The Load unpacked button (visible after Developer mode) and/or the folder picker with the unzipped folder selected",
+        "alt": "Clicking Load unpacked and selecting the unzipped Pixel Auditor folder",
+        "caption": "Step 4 — Click “Load unpacked” and select the folder that contains manifest.json.",
+        "status": "pending-owner-chrome-capture"
+      },
+      {
+        "ref": "I-5",
+        "filename": "pixel-auditor-install-5-pin-icon.webp",
+        "subject": "Chrome's puzzle-piece extensions menu open, the pin next to SyncOps Pixel Auditor being clicked / the pulse icon pinned on the toolbar",
+        "alt": "Pinning the SyncOps Pixel Auditor icon to Chrome's toolbar from the extensions menu",
+        "caption": "Step 5 — Pin the icon, so the auditor is always one click away.",
+        "status": "pending-owner-chrome-capture"
+      },
+      {
+        "ref": "U-1",
+        "filename": "pixel-auditor-use-duplicate-warning.webp",
+        "subject": "test/fixture.html audited, Meta row showing the amber “installed twice” warning",
+        "alt": "Pixel Auditor warning that the same Meta pixel is installed twice on the page",
+        "caption": "The same pixel installed twice — a common cause of double-counted conversions — flagged on the spot. Test page with sample IDs.",
+        "status": "pending-owner-chrome-capture"
+      },
+      {
+        "ref": "U-2",
+        "filename": "pixel-auditor-use-beacon-only.webp",
+        "subject": "test/fixture-network.html audited: pixels found from the resource log alone, only the network chip lit; “Also found on this page” groups; unidentified-scripts section",
+        "alt": "Pixel Auditor detecting pixels from network beacons alone, plus other tags found and unidentified scripts listed by hostname",
+        "caption": "No page global? Beacons in the page's own resource log still prove these pixels fired.",
+        "status": "pending-owner-chrome-capture"
+      },
+      {
+        "ref": "U-3",
+        "filename": "pixel-auditor-use-walk-recording.webp",
+        "subject": "Popup mid-walk on syncopsstudio.web.app: “Recording on syncopsstudio.web.app — 3 pages captured” + page list",
+        "alt": "Pixel Auditor popup recording a funnel walk, showing three pages captured so far",
+        "caption": "Walking a funnel: every page is audited as it loads, on that domain only.",
+        "status": "pending-owner-chrome-capture"
+      },
+      {
+        "ref": "U-4",
+        "filename": "pixel-auditor-use-copied-report.webp",
+        "subject": "Popup beside a text editor with the pasted plain-text walk report: matrix table + honesty line visible (optional, recommended in the pack)",
+        "alt": "The plain-text audit report copied from Pixel Auditor, pasted into a text editor",
+        "caption": "One click copies the whole audit as plain text — ready to send to your developer.",
+        "status": "pending-owner-chrome-capture"
+      }
+    ]
+  },
+  "seo": {
+    "title": "SyncOps Pixel Auditor — Chrome Extension | SyncOps Studio",
+    "metaDescription": "Free Chrome extension that audits 33 pixel & tag signatures on any page — IDs, duplicates, events — plus a funnel-walk coverage matrix. Collects no data.",
+    "canonical": "/extensions/pixel-auditor",
+    "jsonLdNotes": "SoftwareApplication JSON-LD derived from this record at build time: operatingSystem “Chrome”, applicationCategory “DeveloperApplication”, softwareVersion read from distribution.current_version (never hard-coded), downloadUrl = distribution.zip_url, url = the canonical, offers.price \"0\" / priceCurrency \"USD\" (it is free — a fact). No aggregateRating, no review, no interactionCount or any invented ratings/numbers — none exist. While distribution.store_status is not 'live', no store URL appears anywhere in the JSON-LD — there is none; when it flips to 'live', store_url may be added as the install URL per current schema guidance at that time. BreadcrumbList: Home → Extensions → Pixel Auditor. If the FAQ block renders on the page, mirror it in FAQPage JSON-LD with identical wording.",
+    "faq": [
+      {
+        "q": "Is Pixel Auditor free?",
+        "a": "Yes. It is a free extension from SyncOps Studio, with no account and no sign-up."
+      },
+      {
+        "q": "Why isn't it in the Chrome Web Store yet?",
+        "a": "The listing is being prepared for submission. Until it is approved, the extension is offered as a direct download with a manual Developer-mode install (about a minute, steps on this page). When the Store listing is live, a one-click Add to Chrome button will appear here."
+      },
+      {
+        "q": "Does it collect my browsing data?",
+        "a": "No. Audits run locally in your browser; funnel-walk recordings stay in your browser's session storage and are deleted when the walk stops or the browser closes. Nothing is transmitted. Full details: the privacy policy (/privacy/pixel-auditor)."
+      },
+      {
+        "q": "Can it check my Conversions API (CAPI)?",
+        "a": "No — and no browser extension can. CAPI is server-side; it is verified inside each platform's own test tools. Pixel Auditor says so on its face, and the Deep Test exists for that half."
+      },
+      {
+        "q": "Why does a pixel I installed show as “not found”?",
+        "a": "The three most common honest reasons: it loads inside a cross-origin iframe (invisible to the auditor), it fires only on an action or page you didn't visit during the audit/walk, or it is loaded in a form the signature library doesn't recognise yet — in which case it will usually appear under Unidentified third-party scripts."
+      },
+      {
+        "q": "What is the funnel walk?",
+        "a": "A recording mode: grant permission for one domain, browse its funnel like a buyer, and get a matrix of which platforms observed which funnel events — so you can see, for example, a platform that never saw a Purchase."
+      }
+    ]
+  },
+  "storeListingMirror": {
+    "name": "SyncOps Pixel Auditor",
+    "shortDescription": "Audit every pixel & tag on a page — 30+ platforms, duplicates & events, plus funnel-walk coverage. Honest about CAPI limits.",
+    "longDescription": "See which pixels and tags are really on your page — in one click.\n\nSyncOps Pixel Auditor inspects the page you are looking at and reports the browser tags that are actually installed, across 33 known signatures in six families: Ad platforms — Meta (fbq), Google Ads & GA4 (gtag), TikTok (ttq), Pinterest (pintrk), Snapchat (snaptr), Reddit (rdt), Bing UET (uetq), X/Twitter, LinkedIn Insight, Quora, Taboola, Outbrain, Criteo, Amazon Ads · Analytics — Segment, Adobe Analytics / Launch, Matomo, Plausible, Mixpanel, Amplitude, Heap · Tag managers — Google Tag Manager containers, Tealium · Experience & CRM — Klaviyo, Microsoft Clarity, Hotjar, FullStory, HubSpot · Consent — OneTrust, Cookiebot, Usercentrics · Chat — Tawk.to, Intercom, Crisp.\n\nDetection combines three signals — the page globals a library sets, the script URLs it loads from, and the requests visible in the page's own resource log — so a pixel is caught even when a tag manager wraps its global. Every result shows which signals proved it.\n\nFor every tag it shows: found or missing, so you can see your coverage at a glance; the exact pixel and container IDs installed — GA4 and Google Ads IDs are reported separately, never lumped together; the standard events observed on the page — PageView, ViewContent, AddToCart, InitiateCheckout, AddPaymentInfo, Purchase, Lead, CompleteRegistration, Search — only the ones that genuinely fired; warnings that matter — the same pixel installed twice (a common cause of double-counted conversions), or several different pixels on one channel; and unidentified third-party scripts, listed by hostname — loaded by the page but not in our signature library. We list them; we never guess what they are.\n\nNew — the funnel walk. Type a domain, grant permission for that domain only, and walk the funnel like a buyer: home, product, cart, checkout. Every page is audited as it loads, and at the end you get a coverage matrix — platforms × funnel events — showing exactly which platform saw your AddToCart and which never saw your Purchase. Stopping the walk removes the recording scripts and the domain permission. Steps you did not visit are not audited, and the report says so.\n\nOne click copies a plain-text audit report — single page or full walk — that you can send to your developer or your tracking specialist.\n\nWhat this auditor honestly cannot do: it sees browser-side pixels only. The server-side half — Conversions API — cannot be seen from a browser; it is verified inside each platform's own test tools. The auditor says so on its face, and points you to a Deep Test if you want that half checked properly.\n\nPrivate by design: audits run only when you click. Funnel-walk recordings live in your browser's session storage, on your machine only, and disappear when you stop the walk or close the browser. No data is collected, nothing is sent anywhere, and there is nothing to sign up for.\n\nBuilt by SyncOps Studio — a server-side tracking practice. You hire the architect, not a server.",
+    "category": "Developer Tools",
+    "categoryFallback": "Productivity",
+    "language": "English",
+    "audience": "Store owners, media buyers, and tracking/analytics implementers who need to know what is actually installed on a page — and across a whole funnel — before trusting its numbers.",
+    "privacyDeclarations": {
+      "collectsUserData": false,
+      "summary": "No data is collected or transmitted. Audits run locally in the user's browser. The only thing ever written down is the user's own funnel-walk recording, kept in the browser's session storage on the user's own machine so the popup can show progress and build the final report; it is deleted when the walk is stopped or discarded, and the browser clears session storage when it closes. The extension has no server and no analytics.",
+      "dataSoldToThirdParties": false,
+      "dataTransferredToThirdParties": false,
+      "dataUsedForUnrelatedPurposes": false,
+      "dataUsedForCreditworthinessOrLending": false
+    },
+    "permissionJustifications": [
+      {
+        "permission": "activeTab",
+        "justification": "Grants temporary access to the one tab the user is viewing, only after the user opens the popup and clicks \"Audit this page\". No standing access to any site."
+      },
+      {
+        "permission": "scripting",
+        "justification": "Two user-triggered uses: (1) inject the read-only detector into the active tab for a single-page audit; (2) during a funnel walk, register that same detector as a content script for the ONE domain the user typed, and unregister it when the walk stops. Nothing is modified on any page."
+      },
+      {
+        "permission": "storage",
+        "justification": "Session storage only (chrome.storage.session): holds the funnel-walk state and the per-page audit summaries while a walk is recording, so the popup can show progress and build the coverage-matrix report. Cleared when the walk stops or the browser closes. No local storage, no sync, nothing transmitted."
+      },
+      {
+        "permission": "optional_host_permissions (http://*/*, https://*/*)",
+        "justification": "No host permission is held by default. When the user starts a funnel walk, the extension requests access to only the domain they typed (plus its www/apex twin) via chrome.permissions.request, registers the audit scripts for that domain alone, and removes the permission when the walk stops or is discarded. No host_permissions are requested in the manifest; no tabs, webRequest, or persistent background service worker is used; the extension has no remote code — every line ships inside the package."
+      }
+    ],
+    "privacyPolicyUrl": "/privacy/pixel-auditor"
+  }
+}

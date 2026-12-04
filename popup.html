@@ -1,0 +1,100 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>SyncOps Pixel Auditor</title>
+  <link rel="stylesheet" href="popup.css">
+</head>
+<body>
+  <header class="brandbar">
+    <svg class="mark" width="30" height="30" viewBox="0 0 48 48" aria-hidden="true">
+      <rect x="1.5" y="1.5" width="45" height="45" rx="11" fill="#020617" stroke="#34d399" stroke-opacity="0.45" stroke-width="2"/>
+      <polyline points="7,27 17,27 21,15 27,36 31,27 41,27" fill="none" stroke="#34d399" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round"/>
+    </svg>
+    <div class="brandtext">
+      <h1>SyncOps Pixel Auditor</h1>
+      <p class="tagline">See which ad pixels are really on this page</p>
+    </div>
+  </header>
+
+  <main>
+    <p id="hostLine" class="host"></p>
+    <button id="auditBtn" class="btn primary" type="button">Audit this page</button>
+    <p id="status" class="status" role="status"></p>
+
+    <section id="results" hidden>
+      <p id="coverage" class="coverage"></p>
+
+      <h2 class="group-title found-title">Found</h2>
+      <div id="foundList" class="rows"></div>
+
+      <h2 class="group-title missing-title">Not found</h2>
+      <div id="missingList" class="rows"></div>
+
+      <div id="gtmRow" class="gtm-row"></div>
+
+      <div id="tagsSection" hidden>
+        <h2 class="group-title">Also found on this page</h2>
+        <div id="tagGroups"></div>
+      </div>
+
+      <div id="unidentifiedSection" hidden>
+        <h2 class="group-title">Unidentified third-party scripts</h2>
+        <p class="unid-note">Loaded by this page, but not in our signature library — we list the host, we never guess what they are.</p>
+        <div id="unidentifiedList" class="unid-list"></div>
+      </div>
+
+      <div class="ctas">
+        <button id="ctaBtn" class="btn primary" type="button">Get the server-side half checked</button>
+        <button id="copyBtn" class="btn secondary" type="button">Copy audit report</button>
+      </div>
+    </section>
+
+    <section class="walk" aria-label="Funnel walk">
+      <h2 class="group-title walk-title">Funnel walk</h2>
+      <p class="walk-intro">Walk a store's funnel — home, product, cart, checkout — and get a platforms × events coverage matrix for the whole journey.</p>
+
+      <div id="walkStart">
+        <input id="domainInput" class="domain-input" type="text" inputmode="url"
+               placeholder="Enter a domain — e.g. yourstore.com" aria-label="Domain to walk">
+        <button id="walkBtn" class="btn primary" type="button">Start funnel walk</button>
+        <p class="walk-note">Chrome will ask permission for that domain only. Recording stops the moment you build the report, and the permission is removed.</p>
+      </div>
+
+      <div id="walkStatus" hidden>
+        <p class="walk-rec"><span class="rec-dot" aria-hidden="true"></span><span id="walkInfo">Recording…</span></p>
+        <div id="walkPages" class="walk-pages"></div>
+        <button id="stopWalkBtn" class="btn primary" type="button">Stop &amp; build report</button>
+        <button id="discardWalkBtn" class="btn secondary" type="button">Discard walk</button>
+      </div>
+    </section>
+
+    <section id="walkReport" hidden>
+      <h2 class="group-title">Funnel walk — coverage matrix</h2>
+      <p id="walkSummary" class="walk-summary"></p>
+      <div id="matrixWrap" class="matrix-wrap"></div>
+      <p class="matrix-legend" id="matrixLegend"></p>
+      <div id="walkAlsoFound"></div>
+      <h2 class="group-title">Pages visited</h2>
+      <div id="walkPageList" class="walk-pages"></div>
+      <div class="ctas">
+        <button id="ctaBtn2" class="btn primary" type="button">Get the server-side half checked</button>
+        <button id="copyWalkBtn" class="btn secondary" type="button">Copy audit report</button>
+      </div>
+    </section>
+
+    <section class="honesty" aria-label="What this audit can and cannot see">
+      <h2>What this audit can and cannot see</h2>
+      <p>This auditor sees browser-side pixels on this page. The server-side half — Conversions API — cannot be seen from a browser; it is verified inside each platform's own test tools.</p>
+      <p class="limit">It also cannot see pixels inside cross-origin iframes, or events that fire after you click Audit. Events listed are the ones observed during your visit or walk — steps you did not visit are not audited. Everything runs locally — nothing about your browsing is collected or sent anywhere.</p>
+    </section>
+  </main>
+
+  <footer class="foot">SyncOps Studio — you hire the architect, not a server.
+    <span class="version-line"><a href="#" id="updatesLink">v2.0.0 — check for updates</a></span>
+  </footer>
+
+  <script src="matrix.js"></script>
+  <script src="popup.js"></script>
+</body>
+</html>
