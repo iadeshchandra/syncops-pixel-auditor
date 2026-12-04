@@ -218,7 +218,13 @@ check('only a blocked tag present -> firedWhileDenied empty, no −5',
 /* ---------- 3. manifest ---------- */
 section('manifest — v3.1.1');
 const manifest = JSON.parse(readFileSync(join(root, 'manifest.json'), 'utf8'));
-check('version is 3.1.1', manifest.version === '3.1.1', manifest.version);
+/* This suite guards the v3.1.1 behaviours, not the exact version pin —
+ * the live pin lives in run-checks.mjs. Accept 3.1.1 or any later
+ * version so the suite stays a valid regression line after bumps. */
+check('version is 3.1.1 or later',
+  typeof manifest.version === 'string' &&
+  manifest.version.split('.').map(Number).reduce((a, n, i) => a + n * [10000, 100, 1][i], 0) >= 30101,
+  manifest.version);
 check('description fits the 132-char store limit',
   typeof manifest.description === 'string' && manifest.description.length <= 132,
   'length = ' + (manifest.description || '').length);

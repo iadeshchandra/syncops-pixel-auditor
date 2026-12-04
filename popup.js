@@ -647,6 +647,11 @@ function refreshWalkUI() {
 }
 
 function startWalk() {
+  /* Monetization scaffold (features.js): enforcement ships OFF, so
+   * has() always returns true and this guard can never trigger today.
+   * It marks where a future plan gate would land — see
+   * MONETIZATION-SYSTEM-DESIGN-2026-12-05.md. */
+  if (typeof window !== 'undefined' && window.SyncOpsFeatures && !window.SyncOpsFeatures.has('funnel_walk')) return;
   var parsed = normaliseDomain($('domainInput').value);
   if (!parsed) {
     setStatus('That doesn\'t look like a domain — try yourstore.com', true);
@@ -1491,6 +1496,9 @@ function exportStamp(result) {
 
 function openClientReport() {
   if (!lastResult) return;
+  /* Monetization scaffold guard — never triggers while enforcement is
+   * off (features.js); see startWalk() for the pattern's rationale. */
+  if (typeof window !== 'undefined' && window.SyncOpsFeatures && !window.SyncOpsFeatures.has('client_report')) return;
   var payload = {
     audit: storedAuditCopy(lastResult),
     issues: lastQuality ? lastQuality.issues : [],

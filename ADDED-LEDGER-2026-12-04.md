@@ -69,3 +69,10 @@ Status key: **LIVE** = on the public site · **BUILT** = in the extension code, 
 - Manifest 3.1.1; description = store summary verbatim (131 chars).
 - Listing/policy package rewritten: STORE-LISTING (single-purpose, anti-spam counted, title 69/75, justifications), PRIVACY-POLICY-REQUIRED-TEXT (+ verbatim Limited Use block for site), SUBMISSION-CHECKLIST Gates 0–5.
 - BEST-IN-SECTOR-PLAN-2026-12-04.md holds the merged audit+research roadmap (P1: Shopify sandbox "not observable" verdicts, accuracy corpus, evidence drawer).
+- v3.1.1 PUSHED 23:33 (commit 5b016f5, remote read-back verified) and RELEASED 23:34 as Latest: https://github.com/iadeshchandra/syncops-pixel-auditor/releases/tag/v3.1.1 — GitHub-displayed sha256 8b88eba5…fcabe == local. SyncOps chat notified app-side (record flip values only).
+
+## v3.2.0 — Monetization scaffold (built 5 Dec, 387/387 checks)
+- features.js: 25-flag registry (19 free = all current features; 6 pro candidates), ENFORCEMENT=false shipped, fail-open has() incl. unknown flags, cumulative plan ladder free⊂pro⊂agency, test-only hooks proven unused by shipped UI.
+- Guards wired at startWalk (popup), openClientReport (popup), exportHistory (panel) — first-statement early returns, unreachable while enforcement off.
+- Owner decision (5 Dec 00:07): stays FREE; system exists so price/feature control can be added from the console later. Design: MONETIZATION-SYSTEM-DESIGN-2026-12-05.md. Console Monetization section briefed to SyncOps chat (Part 1).
+- OWNER CORRECTION 5 Dec 00:16: no hardcoded pro system. features.js REWORKED to design v2 (console-sovereign): 19 feature IDs only, no ladder/candidates/plan fields (grep-verified + source-level test assertions); has() resolves entitlement → console config → default TRUE, fail-open on 7 malformed-config shapes; arbitrary console plan names supported via config data. 393/393 checks (features suite now 35). SyncOps chat re-briefed (plans CRUD fully owner-defined, licenses manager, public config JSON, site pricing section).

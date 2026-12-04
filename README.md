@@ -94,6 +94,7 @@ is live, the GitHub release is the canonical download.)
 | `signatures.js` | The data-driven tag signature library (33 tags) + pure matchers |
 | `detector.js` | The audit engine: signature matching + per-tag queue extractors + stack signal collection; injected into the page's MAIN world |
 | `quality.js` | The quality engine: payload validation, consent decoding, health score, diffs, exporters, Wave 2 checks, fix library |
+| `features.js` | The feature registry (IDs + labels only — no plan data) + entitlement reader: resolves console config → license entitlement → default ON (see the note below) |
 | `stack-data.js` / `stack-matcher.js` | The profiler: our own 261-technology fingerprint dataset + its indexed matcher |
 | `matrix.js` | Pure coverage-matrix builder + aligned plain-text formatter (popup + tests share it) |
 | `walk-bridge.js` | ISOLATED-world relay used during funnel walks: page result → `chrome.storage.session` |
@@ -112,7 +113,21 @@ is live, the GitHub release is the canonical download.)
 | `test/run-wave2-checks.mjs` | Wave 2 engine + watcher-bridge checks |
 | `test/run-v31-checks.mjs` | v3.1 checks: present-but-blocked detection + studio credit pack |
 | `test/run-v311-checks.mjs` | v3.1.1 checks: history value-stripping + health-score fairness scoping |
+| `test/run-features-checks.mjs` | v3.2 checks: feature registry (IDs only) + entitlement reader — fail-open semantics against synthetic console configs |
 | `test/OWNER-TEST.md` | The owner's load-unpacked test runbook, incl. the funnel-walk walkthrough |
 | `store/STORE-LISTING.md` | Chrome Web Store listing pack (not submitted) |
+
+**Monetization scaffold (v3.2, design v2 — console-sovereign):** there is
+**no hardcoded plan system**. Plans, prices and feature control are defined
+by the owner in the SyncOps console — all of it, as he wants. The extension
+knows only feature IDs: `features.js` carries a registry of every
+user-facing feature (ID + label, no plan data anywhere) plus the
+`SyncOpsFeatures.has()` reader that feature entry-points consult. The
+reader resolves a feature in order — (1) the local license entitlement,
+(2) the cached console config (plans + feature matrix + enforcement +
+default plan, all owner-defined data), (3) **default ON**. Today no config
+exists and no license module ships, so everything is on; fail-open is
+absolute, so no config, key or network state can ever lock the free
+product. Design: `MONETIZATION-SYSTEM-DESIGN-2026-12-05.md`.
 
 Vanilla HTML/CSS/JS. No build step, no dependencies, $0.

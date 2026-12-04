@@ -409,6 +409,9 @@ function renderPanelHistory() {
 }
 
 function exportHistory() {
+  /* Monetization scaffold guard (features.js) — never triggers while
+   * enforcement is off; see MONETIZATION-SYSTEM-DESIGN-2026-12-05.md. */
+  if (typeof window !== 'undefined' && window.SyncOpsFeatures && !window.SyncOpsFeatures.has('history_export_import')) return;
   loadHistory(function (entries) {
     var blob = new Blob([JSON.stringify(entries.map(strippedEntry), null, 2)],
       { type: 'application/json;charset=utf-8' });
