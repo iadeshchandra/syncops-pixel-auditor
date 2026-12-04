@@ -889,7 +889,148 @@
     return { types: types, products: products, note: note };
   }
 
-  /* ---------- 17. one-click fix library ---------- */
+  /* ---------- 17. present but blocked (v3.1) ---------- */
+
+  var BLOCKED_REASON = 'Script is on the page but the tag never ran — likely blocked (ad blocker / consent hold) or failed to load.';
+
+  /* Signature definitions enrich the evidence (the global's name, the
+   * endpoint hosts) when the library happens to be loaded alongside
+   * quality.js — the panel loads it, the popup and report do not.
+   * Enrichment only: detection below never depends on it, and without
+   * it the evidence falls back to what the audit itself proves. */
+  function sigDef(id) {
+    try {
+      var S = global.SyncOpsSignatures;
+      if (!S) return null;
+      if (typeof S.byId === 'function') return S.byId(id);
+      var list = S.SIGNATURES || [];
+      for (var i = 0; i < list.length; i++) {
+        if (list[i] && list[i].id === id) return list[i];
+      }
+    } catch (e) { /* signatures are enrichment only */ }
+    return null;
+  }
+
+  /*
+   * The third state beside found / missing: the loader is sitting in
+   * the page and the tag never ran.
+   *
+   * Why this keys off `signals`, not `found`: the detector sets
+   * found = any signal OR any captured ID, and the loader script alone
+   * is a signal — so the canonical blocked tag reports found === TRUE
+   * (the detector counts the loader itself as presence). Judged on the
+   * signals, the state is exact:
+   *   script === true   a <script src> matching the tag's loader is in
+   *                     the DOM — signals.script is matched against
+   *                     real script elements, never the resource log,
+   *                     so this is DOM presence, not a fetched file
+   *   global !== true   the library's page global never appeared
+   *   network !== true  no request to the tag's endpoints appears in
+   *                     the page's own resource log
+   *   ids / events empty — nothing was configured or fired that the
+   *                     audit can see
+   *
+   * False-positive discipline:
+   *   - A tag delivered only through a tag manager has no loader
+   *     element of its own in the DOM, so its script signal stays
+   *     false and it is never flagged — only a tag whose OWN loader
+   *     is in the page can qualify.
+   *   - Inline-stub snippets (Meta, TikTok) create a stub global and
+   *     queue the init ID before the library loads, so a blocked
+   *     library there shows global + IDs with no network — exactly
+   *     the shape of a consent-held working pixel. That state is
+   *     deliberately NOT flagged: calling it blocked would accuse
+   *     every consent-held pixel.
+   *   - The verdict is 'likely', never a certainty: an ad blocker, a
+   *     consent tool holding the library, and a plain failed load are
+   *     indistinguishable from outside the page — hence one shared
+   *     reason string that names all three.
+   */
+  function blockedTags(audit) {
+    var out = [];
+    var seen = {};
+    safeArr(audit && audit.tags).forEach(function (t) {
+      if (!t || !t.id || seen[t.id]) return;
+      var sig = t.signals || {};
+      if (sig.script !== true || sig.global || sig.network) return;
+      if (safeArr(t.ids).length > 0 || safeArr(t.events).length > 0) return;
+      seen[t.id] = true;
+      var def = sigDef(t.id);
+      var evidence = [];
+      var urls = safeArr(t.scriptUrls).filter(function (u) {
+        return typeof u === 'string' && u !== '';
+      });
+      if (urls.length > 0) {
+        urls.forEach(function (u) {
+          evidence.push('loader script ' + u + ' is in the page');
+        });
+      } else {
+        evidence.push('a loader script element for this tag is in the page');
+      }
+      var globals = def ? safeArr(def.globals) : [];
+      evidence.push(globals.length > 0
+        ? 'no ' + globals.join(' / ') + ' global on the page'
+        : "the tag's page global never appeared");
+      var hosts = def ? safeArr(def.resourceHosts) : [];
+      evidence.push(hosts.length > 0
+        ? 'no requests to ' + hosts.join(' or ') + ' in the page resource log'
+        : "no requests to the tag's endpoints in the page resource log");
+      evidence.push('no ID was captured and no events were observed from it');
+      out.push({
+        sigId: t.id,
+        name: t.name || t.id,
+        evidence: evidence,
+        confidence: 'likely',
+        reason: BLOCKED_REASON
+      });
+    });
+
+    /* GTM has no row of its own in tags[] — its state lives in
+     * audit.gtm. A container ID reaches the audit from the live
+     * google_tag_manager registry (the container ran) or parsed out of
+     * a gtm.js script URL in the page (proves only that the loader was
+     * there). The discriminator is the dataLayer: a running container
+     * pushes gtm.js / gtm.dom / gtm.load lifecycle events into it and
+     * they stay there, so a known container with no lifecycle events
+     * means the container never ran. (A site that renames its
+     * dataLayer can look like this while running — one more reason
+     * the verdict is 'likely'.) Without a dataLayerLog — a pre-v3
+     * audit — GTM is not judged at all. */
+    var gtm = (audit && audit.gtm) || null;
+    var containers = gtm
+      ? safeArr(gtm.containers).filter(function (c) { return typeof c === 'string' && c !== ''; })
+      : [];
+    if (containers.length > 0 && audit && Array.isArray(audit.dataLayerLog) && !seen.gtm) {
+      var ran = audit.dataLayerLog.some(function (e) {
+        return e && typeof e.event === 'string' && e.event.indexOf('gtm.') === 0;
+      });
+      if (!ran) {
+        seen.gtm = true;
+        out.push({
+          sigId: 'gtm',
+          name: 'Google Tag Manager',
+          evidence: [
+            'loader script gtm.js for container ' + containers.join(', ') + ' is in the page',
+            'no gtm.js / gtm.dom / gtm.load lifecycle events in the dataLayer — a running container pushes them',
+            'no events were observed from the container'
+          ],
+          confidence: 'likely',
+          reason: BLOCKED_REASON
+        });
+      }
+    }
+    return out;
+  }
+
+  function blockedSummary(audit) {
+    var blocked = blockedTags(audit);
+    return {
+      count: blocked.length,
+      sigIds: blocked.map(function (b) { return b.sigId; })
+    };
+  }
+
+  /* ---------- 18. one-click fix library ---------- */
 
   var FIX_LIBRARY = {
     MISSING_VALUE: {
@@ -977,6 +1118,8 @@
     piiScan: piiScan,
     enhancedConversions: enhancedConversions,
     jsonLdCheck: jsonLdCheck,
+    blockedTags: blockedTags,
+    blockedSummary: blockedSummary,
     FIX_LIBRARY: FIX_LIBRARY
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;

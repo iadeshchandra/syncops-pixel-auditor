@@ -174,6 +174,28 @@ function renderTags(audit) {
     : '';
 }
 
+/* v3.1: tags whose script is on the page but which never ran — likely
+ * blocked (ad blocker / consent hold) or failed to load. Not counted as
+ * found. Guarded: engine absent or empty → the block stays hidden. */
+function renderBlocked(audit) {
+  var block = $('blockedBlock');
+  var list = $('blockedList');
+  if (!block || !list) return;
+  list.textContent = '';
+  var entries = (Q && typeof Q.blockedTags === 'function')
+    ? (qCall(function () { return Q.blockedTags(audit); }) || []) : [];
+  var shown = 0;
+  (Array.isArray(entries) ? entries : []).forEach(function (e) {
+    if (!e || !e.sigId) return;
+    var li = el('li');
+    li.appendChild(el('span', 'blocked-name', sigName(audit, e.sigId)));
+    if (e.reason) li.appendChild(el('span', null, ' — ' + String(e.reason)));
+    list.appendChild(li);
+    shown++;
+  });
+  block.hidden = shown === 0;
+}
+
 function renderEvents(audit) {
   var head = $('eventsHead');
   head.textContent = '';
@@ -227,6 +249,8 @@ function renderPayload(audit, issues) {
         'What to do' + (entry.title ? ' — ' + entry.title : '')));
       var steps = el('ul', 'fix-steps');
       entry.steps.forEach(function (s) { steps.appendChild(el('li', null, String(s))); });
+      steps.appendChild(el('li', null,
+        'Or have SyncOps Studio fix it for you → https://syncopsstudio.web.app/services'));
       wrap.appendChild(steps);
       li.appendChild(wrap);
     }
@@ -347,6 +371,7 @@ function render(payload) {
   renderMeta(audit);
   renderScore(score);
   renderTags(audit);
+  renderBlocked(audit);
   renderEvents(audit);
   renderPayload(audit, issues);
   renderConsent(audit, consent);

@@ -36,6 +36,10 @@
  * injected before this file, the result also carries `stackCtx` — the raw
  * signal bundle the stack matcher consumes (see collectStackCtx below).
  * Without the dataset, stackCtx is null and the audit is exactly v2.1's.
+ *
+ * v3.1 addition (additive): each tag also carries `scriptUrls` — the DOM
+ * loader scripts that matched its signature — so quality.js can name the
+ * seen loader in its "present but blocked" evidence.
  */
 (function (global) {
   'use strict';
@@ -976,10 +980,21 @@
       ids = uniq(ids.concat(m.urlIds));
       var found = m.any || ids.length > 0;
       if (sig.id === 'google' && ex && ex.containers) googleContainers = ex.containers;
+      /* v3.1 (additive — no existing field changes): the DOM loader
+       * scripts that matched this signature, with the same predicate
+       * matchSignature used for signals.script. The boolean says THAT a
+       * loader is in the page; scriptUrls says WHICH, so the quality
+       * layer's "present but blocked" evidence can name the loader it
+       * actually saw instead of describing it. Capped like every other
+       * audit field. */
+      var scriptUrls = srcs.filter(function (s) {
+        return (sig.scriptPatterns || []).some(function (pat) { return s.indexOf(pat) >= 0; });
+      }).slice(0, 5).map(function (s) { return s.length > 300 ? s.slice(0, 300) : s; });
       var tag = {
         id: sig.id, name: sig.name, category: sig.category, identifier: sig.identifier,
         found: found,
         signals: { global: m.global, script: m.script, network: m.network },
+        scriptUrls: scriptUrls,
         groups: groups, ids: ids,
         events: ex && ex.events ? ex.events : [],
         warnings: ex && ex.warnings ? ex.warnings : (found ? warningsForIds(ids) : []),

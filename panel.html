@@ -49,6 +49,11 @@
         <div id="panelUnidentifiedList" class="unid-list"></div>
       </div>
 
+      <div id="panelBlockedSection" hidden>
+        <h2 class="group-title blocked-title">Present but not running</h2>
+        <div id="panelBlockedList" class="rows"></div>
+      </div>
+
       <h2 class="group-title">Tech stack</h2>
       <p id="panelStackMeta" class="stack-meta"></p>
       <div id="panelStack"></div>
@@ -128,6 +133,15 @@
       <h2>What this audit can and cannot see</h2>
       <p>This auditor sees browser-side pixels and technologies on this page. The server-side half — Conversions API — cannot be seen from a browser; it is verified inside each platform's own test tools.</p>
       <p class="limit">It also cannot see pixels inside cross-origin iframes, or events that fire after you click Run audit. Everything runs locally — nothing about your browsing is collected or sent anywhere.</p>
+    </section>
+    <section class="about" aria-label="About SyncOps Studio">
+      <h2>Built by SyncOps Studio</h2>
+      <p>SyncOps Studio audits and fixes tracking for online stores — pixels, server-side CAPI, consent and analytics, verified end to end.</p>
+      <p class="about-links">
+        <button type="button" class="about-link" data-url="https://syncopsstudio.web.app">Studio site</button> ·
+        <button type="button" class="about-link" data-url="https://syncopsstudio.web.app/services">Services</button> ·
+        <button type="button" class="about-link" data-url="https://syncopsstudio.web.app/services/deep-test">Deep Test — the server-side check</button>
+      </p>
     </section>
   </main>
 

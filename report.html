@@ -52,6 +52,11 @@
       <p id="notFoundLine" class="note"></p>
       <p id="gtmLine" class="note"></p>
       <p id="unidentifiedLine" class="note"></p>
+      <div id="blockedBlock" hidden>
+        <h3>Present but not running</h3>
+        <p class="note">The script is on the page, but the tag never ran — so it is not counted as found above.</p>
+        <ul id="blockedList" class="blocked-list"></ul>
+      </div>
     </section>
 
     <section id="eventsSection">
@@ -99,7 +104,7 @@
   </main>
 
   <footer class="report-foot">
-    <p>Generated with SyncOps Pixel Auditor — an honest browser-side audit. It sees the pixels on the page; the server-side half (Conversions API) cannot be seen from a browser and is verified inside each platform's own test tools.</p>
+    <p>Generated with SyncOps Pixel Auditor · Built by SyncOps Studio — syncopsstudio.web.app. An honest browser-side audit: it sees the pixels on the page; the server-side half (Conversions API) cannot be seen from a browser and is verified inside each platform's own test tools.</p>
   </footer>
 
   <script src="quality.js"></script>

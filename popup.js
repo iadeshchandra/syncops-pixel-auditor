@@ -21,6 +21,7 @@
 
 var DEEP_TEST_URL = 'https://syncopsstudio.web.app/services/deep-test';
 var STUDIO_URL = 'https://syncopsstudio.web.app';
+var SERVICES_URL = 'https://syncopsstudio.web.app/services';
 var EXTENSION_PAGE_URL = 'https://syncopsstudio.web.app/extensions/pixel-auditor';
 var CORE_IDS = ['meta', 'google', 'tiktok', 'pinterest', 'snapchat', 'reddit', 'bing'];
 var CATEGORY_ORDER = ['Ad platform', 'Analytics', 'Tag manager', 'Experience & CRM', 'Consent', 'Chat'];
@@ -279,7 +280,7 @@ function signalChips(signals) {
 
 /* ---------- single-page rendering ---------- */
 
-function renderChannelRow(channel, found) {
+function renderChannelRow(channel, found, blockedEntry) {
   var row = el('div', 'row' + (found ? '' : ' missing'));
   var head = el('div', 'row-head');
   head.appendChild(el('span', 'dot ' + (found ? 'on' : 'off')));
@@ -287,6 +288,9 @@ function renderChannelRow(channel, found) {
   head.appendChild(el('span', 'row-ident', channel.identifier));
   if (found && channel.signals) head.appendChild(signalChips(channel.signals));
   row.appendChild(head);
+  if (!found && blockedEntry) {
+    row.appendChild(el('div', 'blocked-state', 'on page — not running'));
+  }
 
   if (found) {
     (channel.groups || []).forEach(function (group) {
@@ -313,8 +317,9 @@ function renderChannelRow(channel, found) {
 }
 
 function renderExtraTags(result) {
+  var blocked = computeBlocked(result);
   var extras = (result.tags || []).filter(function (t) {
-    return t.found && CORE_IDS.indexOf(t.id) < 0;
+    return t.found && CORE_IDS.indexOf(t.id) < 0 && !blocked.byId[t.id];
   });
   var section = $('tagsSection');
   var groups = $('tagGroups');
@@ -367,14 +372,23 @@ function render(result) {
   }
   $('watchSection').hidden = false;
 
+  var blockedInfo = computeBlocked(result);
+  var blockedCoreCount = result.channels.filter(function (c) {
+    return blockedInfo.byId[c.id || c.key];
+  }).length;
+
   var cov = $('coverage');
   cov.textContent = '';
   cov.appendChild(el('span', 'cov-num',
-    result.coverage.found + ' of ' + result.coverage.total));
+    (result.coverage.found - blockedCoreCount) + ' of ' + result.coverage.total));
   cov.appendChild(document.createTextNode(' channels found on this page'));
   if (result.tagCoverage) {
     cov.appendChild(el('span', 'row-ident',
-      ' · ' + result.tagCoverage.found + ' of ' + result.tagCoverage.total + ' known tags overall'));
+      ' · ' + (result.tagCoverage.found - blockedInfo.count) + ' of ' + result.tagCoverage.total + ' known tags overall'));
+  }
+  if (blockedInfo.count > 0) {
+    cov.appendChild(el('span', 'row-ident',
+      ' · ' + blockedInfo.count + ' present but not running'));
   }
 
   var foundList = $('foundList');
@@ -382,8 +396,12 @@ function render(result) {
   foundList.textContent = '';
   missingList.textContent = '';
   result.channels.forEach(function (channel) {
-    (channel.found ? foundList : missingList).appendChild(renderChannelRow(channel, channel.found));
+    var bEntry = blockedInfo.byId[channel.id || channel.key] || null;
+    var effFound = channel.found && !bEntry;
+    (effFound ? foundList : missingList)
+      .appendChild(renderChannelRow(channel, effFound, bEntry));
   });
+  renderBlocked(result, blockedInfo);
 
   var gtm = $('gtmRow');
   gtm.textContent = '';
@@ -428,15 +446,29 @@ function buildReport(result) {
   lines.push('Site: ' + (result.host || result.url || 'unknown'));
   lines.push('Page: ' + (result.url || ''));
   lines.push('Date: ' + new Date(result.auditedAt).toUTCString());
-  lines.push('Coverage: ' + result.coverage.found + ' of ' + result.coverage.total + ' core channels found' +
-    (result.tagCoverage ? ' · ' + result.tagCoverage.found + ' of ' + result.tagCoverage.total + ' known tags overall' : ''));
+  var repBlocked = computeBlocked(result);
+  var repBlockedCore = (result.channels || []).filter(function (c) {
+    return repBlocked.byId[c.id || c.key];
+  }).length;
+  lines.push('Coverage: ' + (result.coverage.found - repBlockedCore) + ' of ' + result.coverage.total + ' core channels found' +
+    (result.tagCoverage ? ' · ' + (result.tagCoverage.found - repBlocked.count) + ' of ' + result.tagCoverage.total + ' known tags overall' : '') +
+    (repBlocked.count > 0 ? ' · ' + repBlocked.count + ' present but not running (script on page, tag never ran — likely blocked/consent-held/failed)' : ''));
   lines.push('');
   lines.push('FOUND');
-  result.channels.filter(function (c) { return c.found; }).forEach(function (c) {
+  result.channels.filter(function (c) { return c.found && !repBlocked.byId[c.id || c.key]; }).forEach(function (c) {
     lines.push(channelLine(c));
     if (c.events && c.events.length > 0) lines.push('  Events seen: ' + c.events.join(', '));
     (c.warnings || []).forEach(function (w) { lines.push('  Warning: ' + w); });
   });
+  var blockedCh = result.channels.filter(function (c) { return repBlocked.byId[c.id || c.key]; });
+  if (blockedCh.length > 0) {
+    lines.push('');
+    lines.push('PRESENT BUT NOT RUNNING');
+    blockedCh.forEach(function (c) {
+      lines.push('- ' + c.name + ' (' + c.identifier + ') — ' +
+        (repBlocked.byId[c.id || c.key].reason || 'script on page, tag never ran'));
+    });
+  }
   lines.push('');
   lines.push('NOT FOUND');
   result.channels.filter(function (c) { return !c.found; }).forEach(function (c) {
@@ -444,7 +476,7 @@ function buildReport(result) {
   });
 
   var extras = (result.tags || []).filter(function (t) {
-    return t.found && CORE_IDS.indexOf(t.id) < 0;
+    return t.found && CORE_IDS.indexOf(t.id) < 0 && !repBlocked.byId[t.id];
   });
   if (extras.length > 0) {
     lines.push('');
@@ -845,6 +877,15 @@ function fixEntryFor(code) {
   return entry && Array.isArray(entry.steps) && entry.steps.length > 0 ? entry : null;
 }
 
+/* The last line of every expanded fix block: one calm door to the studio.
+ * A text link in the muted footer style — no banners, no popups, ever. */
+function buildFixCreditLine() {
+  var b = el('button', 'link-btn fix-credit', 'Or have SyncOps Studio fix it for you →');
+  b.type = 'button';
+  b.addEventListener('click', function () { chrome.tabs.create({ url: SERVICES_URL }); });
+  return b;
+}
+
 function buildFixToggle(code) {
   var entry = fixEntryFor(code);
   if (!entry) return null;
@@ -858,6 +899,7 @@ function buildFixToggle(code) {
   var list = el('ol', 'fix-list');
   entry.steps.forEach(function (s) { list.appendChild(el('li', null, String(s))); });
   box.appendChild(list);
+  box.appendChild(buildFixCreditLine());
   btn.addEventListener('click', function () {
     var open = box.hidden;
     box.hidden = !open;
@@ -883,6 +925,47 @@ function computeDupMap(result) {
     if (e && e.sigId && Array.isArray(e.likely)) map[e.sigId] = e;
   });
   currentDupMap = map;
+}
+
+/* ----- v3.1: present but not running (blocked / held tags) -----
+ * The script sits on the page but the tag never ran — likely blocked by an
+ * ad blocker or held by consent, or it failed to load. These tags are NOT
+ * found and are never counted as found: they get their own amber group.
+ * Fully guarded — engine absent or empty → nothing changes. */
+function computeBlocked(result) {
+  var empty = { list: [], byId: {} };
+  if (!Q || typeof Q.blockedTags !== 'function') return empty;
+  var entries = qCall(function () { return Q.blockedTags(result); });
+  if (!Array.isArray(entries)) return empty;
+  var byId = {};
+  var list = [];
+  entries.forEach(function (e) {
+    if (!e || !e.sigId) return;
+    byId[e.sigId] = e;
+    list.push(e);
+  });
+  return { list: list, byId: byId };
+}
+
+function renderBlocked(result, blockedInfo) {
+  var section = $('blockedSection');
+  var list = $('blockedList');
+  if (!section || !list) return;
+  list.textContent = '';
+  var entries = blockedInfo ? blockedInfo.list : [];
+  section.hidden = entries.length === 0;
+  entries.forEach(function (e) {
+    var row = el('div', 'row blocked');
+    var head = el('div', 'row-head');
+    head.appendChild(el('span', 'dot off'));
+    head.appendChild(el('span', 'row-name', sigName(result, e.sigId)));
+    row.appendChild(head);
+    if (e.reason) row.appendChild(el('div', 'blocked-reason', String(e.reason)));
+    (Array.isArray(e.evidence) ? e.evidence : []).forEach(function (ev) {
+      row.appendChild(el('div', 'blocked-evidence', String(ev)));
+    });
+    list.appendChild(row);
+  });
 }
 
 /* Under a duplicate warning: the FIX_LIBRARY steps for DUPLICATE plus the
@@ -1576,6 +1659,10 @@ document.addEventListener('DOMContentLoaded', function () {
   $('updatesLink').addEventListener('click', function (e) {
     e.preventDefault();
     chrome.tabs.create({ url: EXTENSION_PAGE_URL });
+  });
+  $('servicesLink').addEventListener('click', function (e) {
+    e.preventDefault();
+    chrome.tabs.create({ url: SERVICES_URL });
   });
   $('consentTestStartBtn').addEventListener('click', startConsentTest);
   $('consentTestCompareBtn').addEventListener('click', compareConsentTest);

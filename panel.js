@@ -18,6 +18,7 @@
  */
 'use strict';
 
+var SERVICES_URL = 'https://syncopsstudio.web.app/services';
 var CORE_IDS = ['meta', 'google', 'tiktok', 'pinterest', 'snapchat', 'reddit', 'bing'];
 var CATEGORY_ORDER = ['Ad platform', 'Analytics', 'Tag manager', 'Experience & CRM', 'Consent', 'Chat'];
 var CONSENT_KEYS = ['ad_storage', 'analytics_storage', 'ad_user_data', 'ad_personalization'];
@@ -62,6 +63,15 @@ function fixEntryFor(code) {
   return entry && Array.isArray(entry.steps) && entry.steps.length > 0 ? entry : null;
 }
 
+/* The last line of every expanded fix block: one calm door to the studio.
+ * A text link in the muted footer style — no banners, no popups, ever. */
+function buildFixCreditLine() {
+  var b = el('button', 'link-btn fix-credit', 'Or have SyncOps Studio fix it for you →');
+  b.type = 'button';
+  b.addEventListener('click', function () { chrome.tabs.create({ url: SERVICES_URL }); });
+  return b;
+}
+
 function buildFixToggle(code) {
   var entry = fixEntryFor(code);
   if (!entry) return null;
@@ -77,6 +87,7 @@ function buildFixToggle(code) {
   var list = el('ol', 'fix-list');
   entry.steps.forEach(function (s) { list.appendChild(el('li', null, String(s))); });
   box.appendChild(list);
+  box.appendChild(buildFixCreditLine());
   btn.addEventListener('click', function () {
     var open = box.hidden;
     box.hidden = !open;
@@ -114,6 +125,47 @@ function appendWarningExtras(row, sigId, warningText) {
       row.appendChild(el('div', 'dup-likely', 'Likely: ' + s));
     });
   }
+}
+
+/* ----- v3.1: present but not running (blocked / held tags) -----
+ * The script sits on the page but the tag never ran — likely blocked by an
+ * ad blocker or held by consent, or it failed to load. These tags are NOT
+ * found and are never counted as found: they get their own amber group.
+ * Fully guarded — engine absent or empty → nothing changes. */
+function computeBlocked(result) {
+  var empty = { list: [], byId: {} };
+  if (!Q || typeof Q.blockedTags !== 'function') return empty;
+  var entries = qCall(function () { return Q.blockedTags(result); });
+  if (!Array.isArray(entries)) return empty;
+  var byId = {};
+  var list = [];
+  entries.forEach(function (e) {
+    if (!e || !e.sigId) return;
+    byId[e.sigId] = e;
+    list.push(e);
+  });
+  return { list: list, byId: byId };
+}
+
+function renderBlocked(result, blockedInfo) {
+  var section = $('panelBlockedSection');
+  var list = $('panelBlockedList');
+  if (!section || !list) return;
+  list.textContent = '';
+  var entries = blockedInfo ? blockedInfo.list : [];
+  section.hidden = entries.length === 0;
+  entries.forEach(function (e) {
+    var row = el('div', 'row blocked');
+    var head = el('div', 'row-head');
+    head.appendChild(el('span', 'dot off'));
+    head.appendChild(el('span', 'row-name', sigName(result, e.sigId)));
+    row.appendChild(head);
+    if (e.reason) row.appendChild(el('div', 'blocked-reason', String(e.reason)));
+    (Array.isArray(e.evidence) ? e.evidence : []).forEach(function (ev) {
+      row.appendChild(el('div', 'blocked-evidence', String(ev)));
+    });
+    list.appendChild(row);
+  });
 }
 
 function evidenceText(x) {
@@ -495,13 +547,21 @@ function renderSummary(result, bundle) {
   if (result.auditedAt) {
     meta.appendChild(el('span', null, 'Audited ' + new Date(result.auditedAt).toLocaleString()));
   }
+  var blockedInfoS = computeBlocked(result);
+  var blockedCoreS = (result.channels || []).filter(function (c) {
+    return blockedInfoS.byId[c.id || c.key];
+  }).length;
   if (result.coverage) {
     meta.appendChild(el('span', null,
-      result.coverage.found + ' of ' + result.coverage.total + ' core channels found'));
+      (result.coverage.found - blockedCoreS) + ' of ' + result.coverage.total + ' core channels found'));
   }
   if (result.tagCoverage) {
     meta.appendChild(el('span', null,
-      result.tagCoverage.found + ' of ' + result.tagCoverage.total + ' known tags overall'));
+      (result.tagCoverage.found - blockedInfoS.count) + ' of ' + result.tagCoverage.total + ' known tags overall'));
+  }
+  if (blockedInfoS.count > 0) {
+    meta.appendChild(el('span', null,
+      blockedInfoS.count + ' present but not running'));
   }
   card.appendChild(meta);
 
@@ -524,7 +584,7 @@ function renderSummary(result, bundle) {
   }
 }
 
-function renderChannelRow(channel, found) {
+function renderChannelRow(channel, found, blockedEntry) {
   var row = el('div', 'row' + (found ? '' : ' missing'));
   var head = el('div', 'row-head');
   head.appendChild(el('span', 'dot ' + (found ? 'on' : 'off')));
@@ -532,6 +592,9 @@ function renderChannelRow(channel, found) {
   head.appendChild(el('span', 'row-ident', channel.identifier));
   if (found && channel.signals) head.appendChild(signalChips(channel.signals));
   row.appendChild(head);
+  if (!found && blockedEntry) {
+    row.appendChild(el('div', 'blocked-state', 'on page — not running'));
+  }
 
   if (found) {
     (channel.groups || []).forEach(function (group) {
@@ -558,8 +621,9 @@ function renderChannelRow(channel, found) {
 }
 
 function renderExtraTags(result) {
+  var blocked = computeBlocked(result);
   var extras = (result.tags || []).filter(function (t) {
-    return t.found && CORE_IDS.indexOf(t.id) < 0;
+    return t.found && CORE_IDS.indexOf(t.id) < 0 && !blocked.byId[t.id];
   });
   var section = $('panelExtraSection');
   var groups = $('panelExtraTags');
@@ -1047,12 +1111,17 @@ function render(result) {
 
   renderSummary(result, bundle);
 
+  var blockedInfo = computeBlocked(result);
+
   var foundList = $('panelFoundList');
   var missingList = $('panelMissingList');
   foundList.textContent = '';
   missingList.textContent = '';
   (result.channels || []).forEach(function (channel) {
-    (channel.found ? foundList : missingList).appendChild(renderChannelRow(channel, channel.found));
+    var bEntry = blockedInfo.byId[channel.id || channel.key] || null;
+    var effFound = channel.found && !bEntry;
+    (effFound ? foundList : missingList)
+      .appendChild(renderChannelRow(channel, effFound, bEntry));
   });
 
   var gtm = $('panelGtm');
@@ -1076,6 +1145,8 @@ function render(result) {
     unid.hidden = true;
     $('panelUnidentifiedList').textContent = '';
   }
+
+  renderBlocked(result, blockedInfo);
 
   var detections = getStackDetections(result);
   renderStack(result, detections);
@@ -1113,6 +1184,13 @@ document.addEventListener('DOMContentLoaded', function () {
     var file = input.files && input.files[0] ? input.files[0] : null;
     input.value = '';
     if (file) importHistory(file);
+  });
+
+  Array.prototype.forEach.call(document.querySelectorAll('.about-link'), function (link) {
+    link.addEventListener('click', function () {
+      var url = link.getAttribute('data-url');
+      if (url) chrome.tabs.create({ url: url });
+    });
   });
 
   $('panelAuditBtn').addEventListener('click', runPanelAudit);
