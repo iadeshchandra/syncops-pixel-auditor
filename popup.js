@@ -173,6 +173,8 @@ function render(result) {
     unid.hidden = true;
     $('unidentifiedList').textContent = '';
   }
+
+  renderQuality(result);
 }
 
 /* ---------- plain-text report (Copy audit report) ---------- */
@@ -548,10 +550,375 @@ function buildWalkReportText(walk, matrix) {
   return lines.join('\n');
 }
 
+/* ---------- v2.1: quality & proof (SyncOpsQuality, popup context) ---------- */
+
+var Q = (typeof window !== 'undefined' && window.SyncOpsQuality) || null;
+var lastQuality = null; /* { issues, consent, dedup, score } for the current audit */
+var HISTORY_KEY = 'pa_history';
+var HISTORY_CAP = 50;
+var REPORT_KEY = 'pa_report_payload';
+var CONSENT_KEYS = ['ad_storage', 'analytics_storage', 'ad_user_data', 'ad_personalization'];
+
+function sigName(audit, sigId) {
+  var all = ((audit && audit.tags) || []).concat((audit && audit.channels) || []);
+  for (var i = 0; i < all.length; i++) {
+    if ((all[i].id || all[i].key) === sigId) return all[i].name || sigId;
+  }
+  return sigId;
+}
+
+function qCall(fn) {
+  try { return fn(); } catch (e) { return null; }
+}
+
+function computeQuality(result) {
+  if (!Q) return null;
+  var issues = qCall(function () { return Q.validatePayloads(result); }) || [];
+  var consent = qCall(function () { return Q.decodeConsent(result); });
+  var dedup = qCall(function () { return Q.dedupReadiness(result); }) || [];
+  var score = qCall(function () { return Q.healthScore(result, issues); });
+  return { issues: issues, consent: consent, dedup: dedup, score: score };
+}
+
+function renderScore(result, bundle) {
+  var section = $('scoreSection');
+  if (!bundle.score) { section.hidden = true; return; }
+  section.hidden = false;
+  var s = bundle.score;
+  var num = $('scoreNum');
+  num.textContent = String(s.score);
+  num.className = 'score-num' + (s.score >= 80 ? '' : s.score >= 50 ? ' mid' : ' low');
+  $('scoreGrade').textContent = s.grade || '';
+  var bd = $('scoreBreakdown');
+  bd.textContent = '';
+  (s.breakdown || []).forEach(function (line) {
+    var row = el('div', 'score-line');
+    row.appendChild(el('span', null, line.label + (line.note ? ' — ' + line.note : '')));
+    row.appendChild(el('span', 'pts', line.points + ' / ' + line.max));
+    bd.appendChild(row);
+  });
+  var list = $('rubricList');
+  list.textContent = '';
+  (Q.RUBRIC || []).forEach(function (r) {
+    var row = el('div', 'rubric-row');
+    row.appendChild(el('span', null, r.rule));
+    row.appendChild(el('span', 'pts', r.points + ' pts'));
+    list.appendChild(row);
+  });
+}
+
+function renderPayload(result, bundle) {
+  var list = $('payloadList');
+  list.textContent = '';
+  $('payloadEmpty').hidden = bundle.issues.length > 0;
+  bundle.issues.forEach(function (issue) {
+    var sev = String(issue.severity || 'low').toLowerCase();
+    var row = el('div', 'issue-row sev-' + (sev === 'high' || sev === 'medium' ? sev : 'low'));
+    var head = el('div', 'issue-head');
+    head.appendChild(el('span', 'issue-sev', sev === 'high' ? '✕' : sev === 'medium' ? '⚠' : 'ℹ'));
+    head.appendChild(el('span', 'issue-name', sigName(result, issue.sigId)));
+    if (issue.event) head.appendChild(el('span', 'issue-event', issue.event));
+    row.appendChild(head);
+    row.appendChild(el('div', 'issue-msg', issue.message || issue.code || ''));
+    list.appendChild(row);
+  });
+}
+
+function consentLabel(v) {
+  if (v === true || v === 'granted') return ['granted', 'granted'];
+  if (v === false || v === 'denied') return ['denied', 'denied'];
+  return ['not seen', 'unseen'];
+}
+
+function renderConsent(result, bundle) {
+  var wrap = $('consentRows');
+  wrap.textContent = '';
+  var notes = $('consentNotes');
+  notes.textContent = '';
+  var c = bundle.consent;
+  if (!c || !c.present) {
+    var row = el('div', 'state-row');
+    row.appendChild(el('span', 'state-name', 'Consent Mode'));
+    row.appendChild(el('span', 'state-val unseen', 'no consent signals seen on this page'));
+    wrap.appendChild(row);
+  } else {
+    CONSENT_KEYS.forEach(function (key) {
+      var pair = consentLabel(c.states ? c.states[key] : undefined);
+      var row = el('div', 'state-row');
+      row.appendChild(el('span', 'state-name', key));
+      row.appendChild(el('span', 'state-val ' + pair[1], pair[0]));
+      wrap.appendChild(row);
+    });
+  }
+  if (c) {
+    (c.notes || []).forEach(function (n) { notes.appendChild(el('p', null, n)); });
+    (c.firedWhileDenied || []).forEach(function (sigId) {
+      notes.appendChild(el('p', null,
+        sigName(result, sigId) + ' sent requests while a consent state was denied. ' +
+        'That can be a legal cookieless ping — it is recorded here as seen, not judged.'));
+    });
+    if (c.raw && (c.raw.gcs || c.raw.gcd)) {
+      notes.appendChild(el('p', null,
+        'Raw signals: ' + [c.raw.gcs ? 'gcs=' + c.raw.gcs : '', c.raw.gcd ? 'gcd=' + c.raw.gcd : '']
+          .filter(Boolean).join(' · ')));
+    }
+  }
+}
+
+function renderDedup(result, bundle) {
+  var list = $('dedupList');
+  list.textContent = '';
+  if (!bundle.dedup || bundle.dedup.length === 0) {
+    var row = el('div', 'state-row');
+    row.appendChild(el('span', null,
+      'No event-carrying platforms were observed on this page — nothing to check.'));
+    list.appendChild(row);
+    return;
+  }
+  bundle.dedup.forEach(function (d) {
+    var row = el('div', 'state-row');
+    row.appendChild(el('span', 'state-name', sigName(result, d.sigId)));
+    if (d.event) row.appendChild(el('span', 'issue-event', d.event));
+    row.appendChild(el('span', 'state-val ' + (d.hasEventId ? 'granted' : 'denied'),
+      d.hasEventId ? 'event_id seen' : 'no event_id seen'));
+    list.appendChild(row);
+  });
+}
+
+function renderCantSee() {
+  var list = $('cantSeeList');
+  list.textContent = '';
+  var items = qCall(function () { return Q.cantSeeChecklist(); }) || [];
+  items.forEach(function (item) {
+    var row = el('div', 'cantsee-row');
+    row.appendChild(el('div', 'cantsee-item', item.item));
+    if (item.why) row.appendChild(el('div', 'cantsee-why', item.why));
+    var door = el('button', 'cantsee-door',
+      'Checked properly in the Deep Test' + (item.service ? ' — ' + item.service : '') + ' →');
+    door.type = 'button';
+    door.addEventListener('click', function () { chrome.tabs.create({ url: DEEP_TEST_URL }); });
+    row.appendChild(door);
+    list.appendChild(row);
+  });
+}
+
+/* ----- history (chrome.storage.local, this device only) ----- */
+
+function loadHistory(cb) {
+  if (!chrome.storage || !chrome.storage.local) { cb([]); return; }
+  chrome.storage.local.get([HISTORY_KEY], function (items) {
+    void chrome.runtime.lastError;
+    cb(items && Array.isArray(items[HISTORY_KEY]) ? items[HISTORY_KEY] : []);
+  });
+}
+
+function latestForHost(entries, host) {
+  for (var i = entries.length - 1; i >= 0; i--) {
+    if (entries[i].host === host) return entries[i];
+  }
+  return null;
+}
+
+function diffItemText(audit, item) {
+  if (item === null || item === undefined) return '';
+  if (typeof item === 'string') return item;
+  if (item.message) return item.message;
+  if (item.name) return item.name;
+  if (item.sigId) return sigName(audit, item.sigId) + (item.event ? ' — ' + item.event : '');
+  if (item.id) return sigName(audit, item.id);
+  return String(item);
+}
+
+function diffLine(label, items, audit) {
+  if (!items || items.length === 0) return null;
+  return label + ': ' + items.map(function (i) { return diffItemText(audit, i); }).join(', ');
+}
+
+function renderDiff(result, bundle, entries) {
+  var box = $('diffSummary');
+  box.textContent = '';
+  box.hidden = true;
+  if (!Q || typeof Q.diffAudits !== 'function') return;
+  var prev = latestForHost(entries, result.host);
+  if (!prev) return;
+  var diff = qCall(function () {
+    return Q.diffAudits(prev.audit, result, prev.issues || [], bundle.issues);
+  });
+  if (!diff) return;
+  box.hidden = false;
+  box.appendChild(el('h3', null,
+    'Changes since last audit — ' + new Date(prev.ts).toLocaleString()));
+  [
+    diffLine('Tags added', diff.addedTags, result),
+    diffLine('Tags removed', diff.removedTags, prev.audit),
+    diffLine('Events added', diff.addedEvents, result),
+    diffLine('Events removed', diff.removedEvents, prev.audit),
+    diffLine('Issues fixed', diff.fixedIssues, prev.audit),
+    diffLine('New issues', diff.newIssues, result)
+  ].forEach(function (line) { if (line) box.appendChild(el('p', null, line)); });
+  var delta = typeof diff.scoreDelta === 'number' ? diff.scoreDelta
+    : (bundle.score && prev.score && typeof bundle.score.score === 'number' &&
+       typeof prev.score.score === 'number')
+      ? bundle.score.score - prev.score.score : null;
+  if (delta !== null && delta !== 0) {
+    var p = el('p', null, 'Health score ');
+    p.appendChild(el('span', delta > 0 ? 'up' : 'down',
+      (delta > 0 ? '+' : '') + delta));
+    p.appendChild(document.createTextNode(' since the last audit of this site.'));
+    box.appendChild(p);
+  } else if (delta === 0) {
+    box.appendChild(el('p', null, 'Health score unchanged since the last audit of this site.'));
+  }
+}
+
+function renderHistoryList(entries) {
+  var list = $('historyList');
+  list.textContent = '';
+  if (entries.length === 0) {
+    list.appendChild(el('p', 'history-empty', 'No saved audits yet.'));
+    return;
+  }
+  var lastHost = null;
+  for (var i = entries.length - 1; i >= 0; i--) {
+    (function (entry, idx) {
+      if (entry.host !== lastHost) {
+        lastHost = entry.host;
+        list.appendChild(el('p', 'history-host', entry.host || 'unknown host'));
+      }
+      var row = el('div', 'history-row');
+      row.appendChild(el('span', 'history-date', new Date(entry.ts).toLocaleString()));
+      row.appendChild(el('span', 'history-score',
+        entry.score && typeof entry.score.score === 'number' ? entry.score.score + ' / 100' : '—'));
+      var view = el('button', 'history-view', 'View');
+      view.type = 'button';
+      view.addEventListener('click', function () {
+        chrome.tabs.create({
+          url: chrome.runtime.getURL('report.html') + '?history=' + idx
+        });
+      });
+      row.appendChild(view);
+      list.appendChild(row);
+    })(entries[i], i);
+  }
+}
+
+function saveCurrentAudit() {
+  if (!lastResult || !lastQuality) return;
+  loadHistory(function (entries) {
+    entries.push({
+      ts: new Date().toISOString(),
+      url: lastResult.url || '',
+      host: lastResult.host || '',
+      audit: lastResult,
+      issues: lastQuality.issues || [],
+      score: lastQuality.score || null
+    });
+    while (entries.length > HISTORY_CAP) entries.shift();
+    var obj = {};
+    obj[HISTORY_KEY] = entries;
+    chrome.storage.local.set(obj, function () {
+      void chrome.runtime.lastError;
+      var btn = $('saveAuditBtn');
+      btn.textContent = 'Saved ✓';
+      btn.disabled = true;
+      renderHistoryList(entries);
+    });
+  });
+}
+
+/* ----- exports ----- */
+
+function downloadText(text, filename, mime) {
+  var blob = new Blob([text], { type: mime || 'text/plain;charset=utf-8' });
+  var url = URL.createObjectURL(blob);
+  var a = document.createElement('a');
+  a.href = url;
+  a.download = filename;
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
+  setTimeout(function () { URL.revokeObjectURL(url); }, 4000);
+}
+
+function exportStamp(result) {
+  var host = (result.host || 'site').replace(/[^a-z0-9.-]+/gi, '_');
+  var day = new Date(result.auditedAt || Date.now()).toISOString().slice(0, 10);
+  return 'pixel-audit-' + host + '-' + day;
+}
+
+function openClientReport() {
+  if (!lastResult) return;
+  var payload = {
+    audit: lastResult,
+    issues: lastQuality ? lastQuality.issues : [],
+    score: lastQuality ? lastQuality.score : null,
+    consent: lastQuality ? lastQuality.consent : null,
+    dedup: lastQuality ? lastQuality.dedup : [],
+    savedAt: new Date().toISOString()
+  };
+  var open = function () {
+    chrome.tabs.create({ url: chrome.runtime.getURL('report.html') });
+  };
+  if (chrome.storage && chrome.storage.local) {
+    var obj = {};
+    obj[REPORT_KEY] = payload;
+    chrome.storage.local.set(obj, function () { void chrome.runtime.lastError; open(); });
+  } else {
+    open();
+  }
+}
+
+function renderQuality(result) {
+  var wrap = $('qualitySections');
+  if (!Q) { wrap.hidden = true; lastQuality = null; return; }
+  var bundle = computeQuality(result);
+  lastQuality = bundle;
+  if (!bundle) { wrap.hidden = true; return; }
+  wrap.hidden = false;
+  renderScore(result, bundle);
+  renderPayload(result, bundle);
+  renderConsent(result, bundle);
+  renderDedup(result, bundle);
+  renderCantSee();
+  var btn = $('saveAuditBtn');
+  btn.disabled = false;
+  btn.textContent = 'Save this audit';
+  loadHistory(function (entries) {
+    renderDiff(result, bundle, entries);
+    renderHistoryList(entries);
+  });
+}
+
 /* ---------- init ---------- */
 
 document.addEventListener('DOMContentLoaded', function () {
+  try {
+    $('versionText').textContent = 'v' + chrome.runtime.getManifest().version;
+  } catch (e) { /* manifest unavailable — leave the placeholder */ }
+
   $('auditBtn').addEventListener('click', runAudit);
+  $('rubricToggle').addEventListener('click', function () {
+    var list = $('rubricList');
+    var open = list.hidden;
+    list.hidden = !open;
+    $('rubricToggle').setAttribute('aria-expanded', String(open));
+    $('rubricToggle').textContent = open ? 'Hide the scoring rubric' : 'How this score works';
+  });
+  $('saveAuditBtn').addEventListener('click', saveCurrentAudit);
+  $('exportCsvBtn').addEventListener('click', function () {
+    if (!lastResult || !lastQuality || !Q || typeof Q.toCSV !== 'function') return;
+    var csv = qCall(function () { return Q.toCSV(lastResult, lastQuality.issues, lastQuality.score); });
+    if (csv) downloadText(csv, exportStamp(lastResult) + '.csv', 'text/csv;charset=utf-8');
+  });
+  $('exportJsonBtn').addEventListener('click', function () {
+    if (!lastResult || !lastQuality || !Q || typeof Q.toJSON !== 'function') return;
+    var json = qCall(function () {
+      return Q.toJSON(lastResult, lastQuality.issues, lastQuality.score,
+        lastQuality.consent, lastQuality.dedup);
+    });
+    if (json) downloadText(json, exportStamp(lastResult) + '.json', 'application/json;charset=utf-8');
+  });
+  $('exportPdfBtn').addEventListener('click', openClientReport);
   $('copyBtn').addEventListener('click', function () {
     if (lastResult) copyText(buildReport(lastResult), $('copyBtn'), 'Copied ✓');
   });

@@ -26,6 +26,11 @@
  * No network calls. No storage. The result is a plain JSON object placed on
  * window.__SYNCOPS_AUDIT_RESULT__ for the popup, and posted to the walk
  * bridge (walk-bridge.js) when a funnel walk is recording.
+ *
+ * v2.1 additions (additive — every v2 field is unchanged): `eventParams`
+ * carries the capped parameter object of each readable queue call, and
+ * `gaRequests` the GA4 collection URLs from the resource log; quality.js
+ * turns both into payload validation, consent decoding and dedup checks.
  */
 (function (global) {
   'use strict';
@@ -89,6 +94,113 @@
       }
     } catch (e) { /* resource log unavailable on this page */ }
     return out;
+  }
+  /*
+   * Parameter capture (v2.1) — the raw parameter object riding on a queue
+   * call (fbq('track','Purchase',{…}), a dataLayer push, ttq.track(…,{…})…),
+   * shallow-copied and capped so an audit result can never blow up:
+   * at most 40 keys, strings truncated to 120 chars, nested objects kept
+   * one level deep (primitive values only), item arrays (items / contents /
+   * products, or any array of objects) replaced by their count plus
+   * __itemsCount and the first item's key names (__firstItemKeys) — the
+   * quality layer needs counts and field presence, never the catalogue.
+   */
+  var ITEM_ARRAY_KEYS = { items: 1, contents: 1, products: 1, item_ids: 1 };
+  function capString(v) {
+    v = String(v);
+    return v.length > 120 ? v.slice(0, 120) : v;
+  }
+  function capValue(v, depth) {
+    if (v === null) return null;
+    var t = typeof v;
+    if (t === 'number' || t === 'boolean') return v;
+    if (t === 'string') return capString(v);
+    if (Array.isArray(v)) {
+      var out = [];
+      for (var i = 0; i < v.length && out.length < 5; i++) {
+        var el = v[i];
+        if (el === null || typeof el === 'number' || typeof el === 'boolean') out.push(el);
+        else if (typeof el === 'string') out.push(capString(el));
+      }
+      return out;
+    }
+    if (t === 'object' && depth < 1) {
+      var sub = {}, keys = Object.keys(v), n = 0;
+      for (var j = 0; j < keys.length && n < 15; j++) {
+        var cv = capValue(v[keys[j]], depth + 1);
+        if (cv !== undefined) { sub[keys[j]] = cv; n++; }
+      }
+      return sub;
+    }
+    return undefined; /* functions and deeper structures are dropped */
+  }
+  function noteItems(out, arr) {
+    out.__itemsCount = Math.max(out.__itemsCount || 0, arr.length);
+    if (arr.length > 0 && arr[0] && typeof arr[0] === 'object' && !out.__firstItemKeys) {
+      out.__firstItemKeys = Object.keys(arr[0]).slice(0, 20);
+    }
+  }
+  function capParams(raw) {
+    if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
+    var out = {}, keys = Object.keys(raw);
+    /* The fields the quality layer validates are processed FIRST, so a
+     * parameter object stuffed with dozens of junk keys can never push
+     * value / currency / transaction_id / event_id / items past the cap. */
+    var priority = ['value', 'currency', 'transaction_id', 'event_id', 'eventID',
+      'eventId', 'items', 'contents', 'products', 'ecommerce'];
+    var ordered = priority.filter(function (k) { return keys.indexOf(k) >= 0; })
+      .concat(keys.filter(function (k) { return priority.indexOf(k) < 0; }));
+    for (var i = 0; i < ordered.length; i++) {
+      if (Object.keys(out).length >= 40) break;
+      var key = ordered[i], v = raw[key];
+      if (v === undefined || typeof v === 'function') continue;
+      if (Array.isArray(v) &&
+          (ITEM_ARRAY_KEYS[key] || (v.length > 0 && v[0] && typeof v[0] === 'object'))) {
+        noteItems(out, v);
+        out[key] = v.length;
+        continue;
+      }
+      if (key === 'ecommerce' && v && typeof v === 'object' && !Array.isArray(v)) {
+        /* GA dataLayer ecommerce nesting: lift the fields the quality
+         * layer validates instead of burying them a level down. */
+        var ec = v, inner = ec.items || ec.products ||
+          (ec.purchase && (ec.purchase.products || ec.purchase.items)) || null;
+        if (Array.isArray(inner)) noteItems(out, inner);
+        var af = (ec.purchase && ec.purchase.actionField) || ec;
+        if (out.value === undefined && af.revenue !== undefined) out.value = af.revenue;
+        if (out.value === undefined && ec.value !== undefined) out.value = ec.value;
+        if (out.currency === undefined && ec.currency !== undefined) out.currency = ec.currency;
+        if (out.transaction_id === undefined && af.id !== undefined) out.transaction_id = af.id;
+        continue;
+      }
+      var cv = capValue(v, 0);
+      if (cv !== undefined) out[key] = cv;
+    }
+    /* Hard guarantee: never more than 40 keys, metadata included — trim
+     * non-priority keys (latest first) if the item metadata overflowed. */
+    var finalKeys = Object.keys(out);
+    for (var j = finalKeys.length - 1; j >= 0 && Object.keys(out).length > 40; j--) {
+      var fk = finalKeys[j];
+      if (priority.indexOf(fk) < 0 && fk !== '__itemsCount' && fk !== '__firstItemKeys') delete out[fk];
+    }
+    return out;
+  }
+  /* Push a captured parameter object onto an extractor's paramsList, in
+   * the standard-event vocabulary when the raw name maps to one. */
+  function pushParams(list, table, rawEvent, rawParams, eventIdOpts) {
+    var params = rawParams;
+    if (eventIdOpts && typeof eventIdOpts === 'object') {
+      var eid = eventIdOpts.eventID || eventIdOpts.eventId || eventIdOpts.event_id;
+      if (eid !== undefined && eid !== null && params && typeof params === 'object') {
+        var copy = {};
+        Object.keys(params).forEach(function (k) { copy[k] = params[k]; });
+        copy.event_id = String(eid);
+        params = copy;
+      }
+    }
+    var capped = capParams(params);
+    if (!capped || Object.keys(capped).length === 0) return;
+    list.push({ event: (table && table[rawEvent]) || rawEvent, params: capped });
   }
   function srcParam(srcs, re) {
     for (var i = 0; i < srcs.length; i++) {
@@ -194,27 +306,36 @@
    * signature engine; extractors only enrich. */
 
   function extractMeta(win) {
-    var inits = [], events = [];
+    var inits = [], events = [], paramsList = [];
     var fbq = (typeof win.fbq === 'function') ? win.fbq : null;
     var queue = (fbq && fbq.queue) || (win._fbq && win._fbq.queue) || null;
     if (queue) {
       toArray(queue).forEach(function (entry) {
         var a = toArray(entry);
         if (a[0] === 'init' && a[1]) inits.push(String(a[1]));
-        else if (a[0] === 'track' && a[1]) events.push(String(a[1]));
-        else if (a[0] === 'trackSingle' && a[2]) events.push(String(a[2]));
+        else if (a[0] === 'track' && a[1]) {
+          events.push(String(a[1]));
+          /* fbq('track', name, params, {eventID}) — params ride at [2],
+           * the dedup eventID in the options object at [3]. */
+          if (a[2] && typeof a[2] === 'object') pushParams(paramsList, META_EVENTS, String(a[1]), a[2], a[3]);
+        }
+        else if (a[0] === 'trackSingle' && a[2]) {
+          events.push(String(a[2]));
+          if (a[3] && typeof a[3] === 'object') pushParams(paramsList, META_EVENTS, String(a[2]), a[3], a[4]);
+        }
         /* trackCustom events are site-specific; never guessed into the standard list */
       });
     }
     var ids = uniq(inits);
     return {
       groups: [{ label: 'Pixel ID', ids: ids }],
-      ids: ids, events: mapEvents(events, META_EVENTS), warnings: buildWarnings(inits)
+      ids: ids, events: mapEvents(events, META_EVENTS), warnings: buildWarnings(inits),
+      paramsList: paramsList
     };
   }
 
   function extractGoogle(win) {
-    var ga4 = [], ads = [], containers = [], events = [], configs = [];
+    var ga4 = [], ads = [], containers = [], events = [], configs = [], paramsList = [];
     var registry = win.google_tag_manager || {};
     Object.keys(registry).forEach(function (k) {
       if (/^GTM-[A-Z0-9]+$/i.test(k)) containers.push(k);
@@ -226,12 +347,25 @@
       if (!entry) return;
       if (typeof entry === 'object' && !Array.isArray(entry) &&
           Object.prototype.toString.call(entry) !== '[object Arguments]') {
-        if (entry.event) events.push(String(entry.event));
+        if (entry.event) {
+          events.push(String(entry.event));
+          /* A dataLayer event push IS its parameter object: every key
+           * other than 'event' (and GTM's own bookkeeping) is event data. */
+          var rest = {}, hasRest = false;
+          Object.keys(entry).forEach(function (k) {
+            if (k === 'event' || k.indexOf('gtm.') === 0) return;
+            rest[k] = entry[k]; hasRest = true;
+          });
+          if (hasRest) pushParams(paramsList, GOOGLE_EVENTS, String(entry.event), rest);
+        }
         return;
       }
       var a = toArray(entry); /* arrays and gtag() arguments objects */
       if (a[0] === 'config' && a[1]) configs.push(String(a[1]));
-      else if (a[0] === 'event' && a[1]) events.push(String(a[1]));
+      else if (a[0] === 'event' && a[1]) {
+        events.push(String(a[1]));
+        if (a[2] && typeof a[2] === 'object') pushParams(paramsList, GOOGLE_EVENTS, String(a[1]), a[2]);
+      }
     });
     configs.forEach(function (id) {
       if (/^G-/.test(id)) ga4.push(id);
@@ -246,12 +380,13 @@
         { label: 'Google Ads', ids: ads }
       ],
       ids: ga4.concat(ads), events: mapEvents(events, GOOGLE_EVENTS),
-      warnings: warnings, containers: uniq(containers)
+      warnings: warnings, containers: uniq(containers),
+      paramsList: paramsList
     };
   }
 
   function extractTikTok(win, srcs) {
-    var ids = [], events = [];
+    var ids = [], events = [], paramsList = [];
     var ttq = win.ttq || null;
     if (ttq && ttq._i) ids = ids.concat(Object.keys(ttq._i));
     var sdk = srcParam(srcs, /sdkid=([A-Za-z0-9]+)/);
@@ -267,72 +402,88 @@
     queues.forEach(function (q) {
       toArray(q).forEach(function (entry) {
         var a = toArray(entry);
-        if (a[0] === 'track' && a[1]) events.push(String(a[1]));
+        if (a[0] === 'track' && a[1]) {
+          events.push(String(a[1]));
+          if (a[2] && typeof a[2] === 'object') pushParams(paramsList, TIKTOK_EVENTS, String(a[1]), a[2]);
+        }
       });
     });
     ids = uniq(ids);
     return {
       groups: [{ label: 'Pixel ID', ids: ids }],
-      ids: ids, events: mapEvents(events, TIKTOK_EVENTS), warnings: warningsForIds(ids)
+      ids: ids, events: mapEvents(events, TIKTOK_EVENTS), warnings: warningsForIds(ids),
+      paramsList: paramsList
     };
   }
 
   function extractPinterest(win) {
-    var inits = [], events = [];
+    var inits = [], events = [], paramsList = [];
     var pintrk = (typeof win.pintrk === 'function') ? win.pintrk : null;
     var queue = (pintrk && pintrk.queue) || null;
     if (queue) {
       toArray(queue).forEach(function (entry) {
         var a = toArray(entry);
         if (a[0] === 'load' && a[1]) inits.push(String(a[1]));
-        else if (a[0] === 'track' && a[1]) events.push(String(a[1]));
+        else if (a[0] === 'track' && a[1]) {
+          events.push(String(a[1]));
+          if (a[2] && typeof a[2] === 'object') pushParams(paramsList, PINTEREST_EVENTS, String(a[1]), a[2]);
+        }
       });
     }
     var ids = uniq(inits);
     return {
       groups: [{ label: 'Tag ID', ids: ids }],
-      ids: ids, events: mapEvents(events, PINTEREST_EVENTS), warnings: buildWarnings(inits)
+      ids: ids, events: mapEvents(events, PINTEREST_EVENTS), warnings: buildWarnings(inits),
+      paramsList: paramsList
     };
   }
 
   function extractSnapchat(win) {
-    var inits = [], events = [];
+    var inits = [], events = [], paramsList = [];
     var snaptr = (typeof win.snaptr === 'function') ? win.snaptr : null;
     var queue = (snaptr && snaptr.queue) || null;
     if (queue) {
       toArray(queue).forEach(function (entry) {
         var a = toArray(entry);
         if (a[0] === 'init' && a[1]) inits.push(String(a[1]));
-        else if (a[0] === 'track' && a[1]) events.push(String(a[1]));
+        else if (a[0] === 'track' && a[1]) {
+          events.push(String(a[1]));
+          if (a[2] && typeof a[2] === 'object') pushParams(paramsList, SNAPCHAT_EVENTS, String(a[1]), a[2]);
+        }
       });
     }
     var ids = uniq(inits);
     return {
       groups: [{ label: 'Pixel ID', ids: ids }],
-      ids: ids, events: mapEvents(events, SNAPCHAT_EVENTS), warnings: buildWarnings(inits)
+      ids: ids, events: mapEvents(events, SNAPCHAT_EVENTS), warnings: buildWarnings(inits),
+      paramsList: paramsList
     };
   }
 
   function extractReddit(win) {
-    var inits = [], events = [];
+    var inits = [], events = [], paramsList = [];
     var rdt = (typeof win.rdt === 'function') ? win.rdt : null;
     var queue = (rdt && (rdt.callQueue || rdt.queue)) || null;
     if (queue) {
       toArray(queue).forEach(function (entry) {
         var a = toArray(entry);
         if (a[0] === 'init' && a[1]) inits.push(String(a[1]));
-        else if (a[0] === 'track' && a[1]) events.push(String(a[1]));
+        else if (a[0] === 'track' && a[1]) {
+          events.push(String(a[1]));
+          if (a[2] && typeof a[2] === 'object') pushParams(paramsList, REDDIT_EVENTS, String(a[1]), a[2]);
+        }
       });
     }
     var ids = uniq(inits);
     return {
       groups: [{ label: 'Pixel ID', ids: ids }],
-      ids: ids, events: mapEvents(events, REDDIT_EVENTS), warnings: buildWarnings(inits)
+      ids: ids, events: mapEvents(events, REDDIT_EVENTS), warnings: buildWarnings(inits),
+      paramsList: paramsList
     };
   }
 
   function extractBing(win, srcs) {
-    var ids = [], events = [];
+    var ids = [], events = [], paramsList = [];
     var ti = srcParam(srcs, /bat\.js\?ti=([0-9]+)/) || srcParam(srcs, /bat\.bing\.com[^"']*[?&]ti=([0-9]+)/);
     if (ti) ids.push(ti);
     var q = Array.isArray(win.uetq) ? win.uetq : [];
@@ -340,15 +491,27 @@
       if (!entry) return;
       if (typeof entry === 'object' && !Array.isArray(entry) && entry.event) {
         events.push(String(entry.event));
+        /* UET object pushes carry their data beside 'event'
+         * (event_category / revenue_value / …). */
+        var rest = {}, hasRest = false;
+        Object.keys(entry).forEach(function (k) {
+          if (k === 'event') return;
+          rest[k] = entry[k]; hasRest = true;
+        });
+        if (hasRest) pushParams(paramsList, BING_EVENTS, String(entry.event), rest);
         return;
       }
       var a = toArray(entry);
-      if (a[0] === 'event' && a[1]) events.push(String(a[1]));
+      if (a[0] === 'event' && a[1]) {
+        events.push(String(a[1]));
+        if (a[2] && typeof a[2] === 'object') pushParams(paramsList, BING_EVENTS, String(a[1]), a[2]);
+      }
     });
     ids = uniq(ids);
     return {
       groups: [{ label: 'UET Tag ID', ids: ids }],
-      ids: ids, events: mapEvents(events, BING_EVENTS), warnings: warningsForIds(ids)
+      ids: ids, events: mapEvents(events, BING_EVENTS), warnings: warningsForIds(ids),
+      paramsList: paramsList
     };
   }
 
@@ -388,14 +551,18 @@
   }
 
   function extractKlaviyo(win) {
-    var events = [];
+    var events = [], paramsList = [];
     var q = Array.isArray(win._learnq) ? win._learnq : [];
     q.forEach(function (entry) {
       var a = toArray(entry);
-      if (a[0] === 'track' && a[1]) events.push(String(a[1]));
+      if (a[0] === 'track' && a[1]) {
+        events.push(String(a[1]));
+        if (a[2] && typeof a[2] === 'object') pushParams(paramsList, KLAVIYO_EVENTS, String(a[1]), a[2]);
+      }
     });
     return {
-      groups: [], ids: [], events: mapEvents(events, KLAVIYO_EVENTS), warnings: []
+      groups: [], ids: [], events: mapEvents(events, KLAVIYO_EVENTS), warnings: [],
+      paramsList: paramsList
     };
   }
 
@@ -415,7 +582,7 @@
   }
 
   function extractSegment(win) {
-    var events = [];
+    var events = [], paramsList = [];
     var a = win.analytics || null;
     var queues = [];
     if (Array.isArray(a)) queues.push(a);
@@ -424,15 +591,21 @@
       toArray(q).forEach(function (entry) {
         if (Array.isArray(entry)) {
           var arr = toArray(entry);
-          if (arr[0] === 'track' && arr[1]) events.push(String(arr[1]));
+          if (arr[0] === 'track' && arr[1]) {
+            events.push(String(arr[1]));
+            if (arr[2] && typeof arr[2] === 'object') pushParams(paramsList, SEGMENT_EVENTS, String(arr[1]), arr[2]);
+          }
         } else if (entry && typeof entry === 'object' &&
                    (entry.type === 'track' || entry.method === 'track') && entry.event) {
           events.push(String(entry.event));
+          var props = entry.properties || entry.arguments && entry.arguments[1];
+          if (props && typeof props === 'object') pushParams(paramsList, SEGMENT_EVENTS, String(entry.event), props);
         }
       });
     });
     return {
-      groups: [], ids: [], events: mapEvents(events, SEGMENT_EVENTS), warnings: []
+      groups: [], ids: [], events: mapEvents(events, SEGMENT_EVENTS), warnings: [],
+      paramsList: paramsList
     };
   }
 
@@ -516,6 +689,24 @@
     return Object.keys(hosts).sort().slice(0, 15);
   }
 
+  /* GA4/gtag collection hits from the resource log — the full request
+   * URLs, kept because their query string is where Consent Mode (gcs/gcd)
+   * and the fired event parameters actually live. Capped at 50. */
+  function gaCollectUrls(resourceUrls) {
+    var out = [];
+    resourceUrls.forEach(function (u) {
+      if (out.length >= 50) return;
+      var host = '', path = '';
+      try { host = S.hostOf(u); path = S.parseUrl(u).pathname || ''; } catch (e) { return; }
+      if ((host === 'google-analytics.com' ||
+           host.slice(-('.google-analytics.com').length) === '.google-analytics.com') &&
+          path.indexOf('/collect') >= 0) {
+        out.push(u);
+      }
+    });
+    return out;
+  }
+
   /* ---------- the audit ---------- */
 
   function audit(win, doc) {
@@ -539,11 +730,17 @@
     var ctx = { globalsPresent: globalsPresent, srcs: srcs, resourceUrls: resourceUrls };
 
     var googleContainers = [];
+    var eventParams = [];
     var tags = S.SIGNATURES.map(function (sig) {
       var m = S.matchSignature(sig, ctx);
       var ex = null;
       if (EXTRACTORS[sig.id]) {
         try { ex = EXTRACTORS[sig.id](win, srcs, resourceUrls); } catch (e) { ex = null; }
+      }
+      if (ex && ex.paramsList) {
+        ex.paramsList.forEach(function (p) {
+          eventParams.push({ sigId: sig.id, event: p.event, params: p.params });
+        });
       }
       var groups = ex && ex.groups ? ex.groups.map(function (g) {
         return { label: g.label, ids: (g.ids || []).slice() };
@@ -600,6 +797,8 @@
         containers: uniq(containers),
         dataLayerPresent: Array.isArray(win.dataLayer)
       },
+      eventParams: eventParams,
+      gaRequests: gaCollectUrls(resourceUrls),
       unidentified: unidentifiedScripts(win, srcs, resources),
       limitations: [
         'Server-side Conversions API traffic cannot be seen from a browser.',

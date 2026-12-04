@@ -1,0 +1,107 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Pixel Audit Report — SyncOps Pixel Auditor</title>
+  <link rel="stylesheet" href="report.css">
+</head>
+<body>
+  <div class="toolbar no-print">
+    <button id="printBtn" type="button">Save as PDF</button>
+    <span class="toolbar-note">Use your browser's print dialog and choose “Save as PDF”.</span>
+  </div>
+
+  <header class="report-head">
+    <h1>Pixel &amp; Tag Audit Report</h1>
+    <div class="branding no-print">
+      <label>Prepared by
+        <input id="brandName" type="text" placeholder="Your name / agency" autocomplete="off">
+      </label>
+      <label>Business
+        <input id="brandBusiness" type="text" placeholder="Your business name" autocomplete="off">
+      </label>
+      <p class="branding-note">Your details, shown on this report only. They are kept in this browser and never sent anywhere.</p>
+    </div>
+    <p class="prepared-line print-only" id="preparedPrint"></p>
+    <dl class="meta">
+      <div><dt>Site</dt><dd id="metaHost">—</dd></div>
+      <div><dt>Page audited</dt><dd id="metaUrl">—</dd></div>
+      <div><dt>Date</dt><dd id="metaDate">—</dd></div>
+      <div><dt>Coverage</dt><dd id="metaCoverage">—</dd></div>
+    </dl>
+  </header>
+
+  <p id="emptyState" class="empty" hidden>No audit data was found. Run an audit in the Pixel Auditor popup, then choose “Client report (PDF)” — or open a saved audit from the popup's History &amp; proof section.</p>
+
+  <main id="reportBody" hidden>
+    <section id="scoreSection">
+      <h2>Health score</h2>
+      <p class="score-line"><span id="scoreNum" class="score-num">—</span> <span id="scoreGrade" class="score-grade"></span></p>
+      <div id="scoreBreakdown"></div>
+      <h3>How this score works — the rubric</h3>
+      <div id="rubricList"></div>
+      <p class="note">The score grades only what the audit could observe in the browser on the audited page. It never grades the server-side half — that cannot be seen from a browser.</p>
+    </section>
+
+    <section id="tagsSection">
+      <h2>Tags found on the page</h2>
+      <table id="tagsTable">
+        <thead><tr><th>Tag</th><th>Category</th><th>IDs installed</th><th>Events observed</th></tr></thead>
+        <tbody id="tagsBody"></tbody>
+      </table>
+      <p id="notFoundLine" class="note"></p>
+      <p id="gtmLine" class="note"></p>
+      <p id="unidentifiedLine" class="note"></p>
+    </section>
+
+    <section id="eventsSection">
+      <h2>Events observed, by platform</h2>
+      <table id="eventsTable">
+        <thead><tr id="eventsHead"></tr></thead>
+        <tbody id="eventsBody"></tbody>
+      </table>
+      <p class="note">Events are those genuinely observed during the visit. Steps that were not visited are not audited, and an unobserved event is not proof the event never fires.</p>
+    </section>
+
+    <section id="payloadSection">
+      <h2>Payload quality</h2>
+      <p id="payloadEmpty" class="ok-line" hidden>Purchase and checkout payloads look complete on this page.</p>
+      <ul id="payloadList" class="issue-list"></ul>
+      <p class="note">Checked only against events actually observed on the audited page.</p>
+    </section>
+
+    <section id="consentSection">
+      <h2>Consent — what the page told the tags</h2>
+      <table id="consentTable">
+        <thead><tr><th>Consent state</th><th>Value</th></tr></thead>
+        <tbody id="consentBody"></tbody>
+      </table>
+      <div id="consentNotes"></div>
+      <p class="note">Decoded from the consent signals on the page's own Google requests. A denied state with cookieless pings is legal by design — it is reported as seen, not judged.</p>
+    </section>
+
+    <section id="dedupSection">
+      <h2>Dedup readiness</h2>
+      <table id="dedupTable">
+        <thead><tr><th>Platform</th><th>Event</th><th>event_id</th></tr></thead>
+        <tbody id="dedupBody"></tbody>
+      </table>
+      <p class="note">An event_id on the browser event is only half of deduplication — it does not prove a matching server event exists. Only the platform's own test tools can confirm the server twin.</p>
+    </section>
+
+    <section id="cantSeeSection">
+      <h2>What this audit cannot see</h2>
+      <div id="cantSeeList"></div>
+      <p class="door-line">The server-side half is checked properly in the SyncOps Deep Test:
+        <a id="deepTestLink" href="https://syncopsstudio.web.app/services/deep-test">syncopsstudio.web.app/services/deep-test</a></p>
+    </section>
+  </main>
+
+  <footer class="report-foot">
+    <p>Generated with SyncOps Pixel Auditor — an honest browser-side audit. It sees the pixels on the page; the server-side half (Conversions API) cannot be seen from a browser and is verified inside each platform's own test tools.</p>
+  </footer>
+
+  <script src="quality.js"></script>
+  <script src="report.js"></script>
+</body>
+</html>

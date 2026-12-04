@@ -45,7 +45,7 @@ section('manifest.json');
 const manifest = JSON.parse(readFileSync(join(root, 'manifest.json'), 'utf8'));
 check('manifest_version is 3', manifest.manifest_version === 3);
 check('name is "SyncOps Pixel Auditor"', manifest.name === 'SyncOps Pixel Auditor');
-check('version is 2.0.0', manifest.version === '2.0.0');
+check('version is 2.1.0', manifest.version === '2.1.0');
 check('description ≤ 132 chars (store limit)',
   typeof manifest.description === 'string' && manifest.description.length <= 132,
   'length = ' + (manifest.description || '').length);
@@ -94,7 +94,8 @@ check('walk registers session content scripts (MAIN detector + bridge)',
 check('walk teardown unregisters scripts and removes the permission',
   popupJs.includes('unregisterContentScripts') && popupJs.includes('chrome.permissions.remove'));
 check('walk state lives in storage.session only',
-  popupJs.includes('chrome.storage.session') && !/chrome\.storage\.local/.test(popupJs));
+  popupJs.includes('chrome.storage.session') &&
+  !/chrome\.storage\.local\.set\(\s*\{[^}]*syncopsWalk/.test(popupJs));
 check('popup makes no network calls',
   !/fetch\s*\(|XMLHttpRequest|WebSocket/.test(popupJs));
 const detectorSrc = readFileSync(join(root, 'detector.js'), 'utf8');
@@ -103,6 +104,8 @@ check('detector makes no network calls and uses no storage',
 check('detector posts its result for the walk bridge',
   detectorSrc.includes('__syncopsAudit') && detectorSrc.includes('postMessage'));
 const bridgeSrc = readFileSync(join(root, 'walk-bridge.js'), 'utf8');
+check('walk bridge never touches storage.local; history/branding stay in the popup (v2.1)',
+  !/chrome\.storage\.local/.test(bridgeSrc) && !/pa_history|pa_branding/.test(bridgeSrc));
 check('walk bridge relays into storage.session and validates the walk hosts',
   bridgeSrc.includes('chrome.storage.session') && bridgeSrc.includes('syncopsWalk') &&
   bridgeSrc.includes('walk.hosts'));

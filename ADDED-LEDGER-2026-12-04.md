@@ -34,9 +34,19 @@ Status key: **LIVE** = on the public site · **BUILT** = in the extension code, 
 - Console seed record (JSON, 6 blocks incl. store-listing mirror) + integrator notes — pours straight into the future Extensions tab; unknown links left null with notes, never guessed
 - FEATURES-GAPS-AUDIT-2026-12-04.md and ARCHITECTURE.md (this folder)
 
-## E. Still PENDING (nothing here is done until it says so)
+## E. GitHub — DONE (4 Dec 21:05, fired with owner on screen)
+- Repo LIVE + read-back verified: https://github.com/iadeshchandra/syncops-pixel-auditor (public, commit c84fa0f + icons commit; connector create_repository was 403, repo created empty via browser, code via connector push, icons via web upload)
+- Release v2.0.0 LIVE + verified: https://github.com/iadeshchandra/syncops-pixel-auditor/releases/tag/v2.0.0 — asset syncops-pixel-auditor-v2.0.0.zip, GitHub-displayed sha256 matches ours (d7df1224…e25da3). Canonical zip_url + repo URL handed to SyncOps chat; seed record filled (zip_url, github_repo_url, changelog date 2026-12-04)
+- Profiler step 1 DONE: benchmark prototype (≤~10 ms worst case at 7,500 techs, Node) + Round 1 dataset, 261 original fingerprints / 14 categories / zero overlap with the 33; real-data match 0.3–2.9 ms
 
-- GitHub repo `syncops-pixel-auditor` + v2.0.0 Release with the canonical ZIP (fires with owner on screen)
+## F2. Wave 1 / v2.1.0 — BUILT + verified (4 Dec 21:26), release pending owner's on-screen word
+- quality.js engine (validatePayloads / decodeConsent gcs+gcd / dedupReadiness / healthScore with literal RUBRIC / cantSeeChecklist / diffAudits / toCSV / toJSON) + detector param capture (9 extractors; Matomo/Plausible/X/LinkedIn/Hotjar honestly yield no params)
+- Popup sections (score+rubric, payload, consent, dedup, can't-see, history+diff, exports) + white-label report.html (print→PDF)
+- Suites: run-checks 129/129 (2 v2.0 assertions updated in place, walk-session protection kept scoped), run-quality-checks 66/66; hand spot-check: GA4 purchase missing currency/txn/items flagged exactly, consent all-denied decoded, score maths matches rubric
+- ZIP built: syncops-pixel-auditor-v2.1.0.zip (51 KB, 17 files, manifest 2.1.0), sha256 218f99e6…cfe9
+
+## F. Still PENDING (nothing here is done until it says so)
+
 - Extensions hub (/extensions) + /extensions/pixel-auditor page integration, and the console Extensions tab itself (SyncOps chat builds; seed record ready)
 - 10–11 real screenshots (owner's Chrome, after load test)
 - Owner load test → $5 Chrome Web Store developer registration → store submission (owner-hand gates)

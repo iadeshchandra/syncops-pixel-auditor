@@ -44,6 +44,61 @@
         <div id="unidentifiedList" class="unid-list"></div>
       </div>
 
+      <div id="qualitySections" hidden>
+        <div id="scoreSection" class="q-section">
+          <h2 class="group-title">Health score</h2>
+          <div class="score-card">
+            <div class="score-main">
+              <span id="scoreNum" class="score-num">—</span>
+              <span id="scoreGrade" class="score-grade"></span>
+            </div>
+            <div id="scoreBreakdown" class="score-breakdown"></div>
+            <button id="rubricToggle" class="link-btn" type="button" aria-expanded="false">How this score works</button>
+            <div id="rubricList" class="rubric-list" hidden></div>
+            <p class="q-note">The score grades only what this audit could observe in your browser on this page. It never grades the server-side half — that cannot be seen from here.</p>
+          </div>
+        </div>
+
+        <div id="payloadSection" class="q-section">
+          <h2 class="group-title">Payload quality</h2>
+          <p id="payloadEmpty" class="q-empty" hidden>Purchase and checkout payloads look complete on this page.</p>
+          <div id="payloadList" class="rows"></div>
+          <p class="q-note">Checked only against events actually observed on this page — an event that never fired here was not judged.</p>
+        </div>
+
+        <div id="consentSection" class="q-section">
+          <h2 class="group-title">Consent — what the page told the tags</h2>
+          <div id="consentRows" class="rows"></div>
+          <div id="consentNotes" class="q-notes"></div>
+          <p class="q-note">Decoded from the consent signals on this page's own Google requests. A denied state with cookieless pings is legal by design — it is reported as seen, not judged.</p>
+        </div>
+
+        <div id="dedupSection" class="q-section">
+          <h2 class="group-title">Dedup readiness</h2>
+          <div id="dedupList" class="rows"></div>
+          <p class="q-note">An event_id on the browser event is only half of deduplication — it does not prove a matching server event exists. Only the platform's own test tools can confirm the server twin.</p>
+        </div>
+
+        <div id="cantSeeSection" class="q-section">
+          <h2 class="group-title">What we can't see</h2>
+          <div id="cantSeeList" class="rows"></div>
+        </div>
+
+        <div id="historySection" class="q-section">
+          <h2 class="group-title">History &amp; proof</h2>
+          <div id="diffSummary" class="diff-box" hidden></div>
+          <button id="saveAuditBtn" class="btn secondary" type="button">Save this audit</button>
+          <p class="q-note">Saved audits stay in this browser, on this device — nothing is sent anywhere. Keeping the last 50.</p>
+          <div id="historyList" class="history-list"></div>
+        </div>
+
+        <div class="export-row">
+          <button id="exportCsvBtn" class="btn secondary" type="button">Export CSV</button>
+          <button id="exportJsonBtn" class="btn secondary" type="button">Export JSON</button>
+          <button id="exportPdfBtn" class="btn secondary" type="button">Client report (PDF)</button>
+        </div>
+      </div>
+
       <div class="ctas">
         <button id="ctaBtn" class="btn primary" type="button">Get the server-side half checked</button>
         <button id="copyBtn" class="btn secondary" type="button">Copy audit report</button>
@@ -91,10 +146,11 @@
   </main>
 
   <footer class="foot">SyncOps Studio — you hire the architect, not a server.
-    <span class="version-line"><a href="#" id="updatesLink">v2.0.0 — check for updates</a></span>
+    <span class="version-line"><a href="#" id="updatesLink"><span id="versionText">v…</span> — check for updates</a></span>
   </footer>
 
   <script src="matrix.js"></script>
+  <script src="quality.js"></script>
   <script src="popup.js"></script>
 </body>
 </html>
