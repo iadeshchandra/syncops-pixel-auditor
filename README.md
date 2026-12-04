@@ -28,7 +28,8 @@ transaction ID), a **Consent Mode v2 decoder** with a pre-consent firing
 list, a **health score with a published rubric** (every deduction listed),
 **dedup-readiness** (is an event_id even present), local **audit history
 with before/after diffs**, and **white-label PDF/CSV/JSON exports** — the
-client report carries your name, not ours.
+client report leads with your name in the header and carries only a small
+"Built by SyncOps Studio" credit in the footer.
 
 **The profiler — 261 technologies, in the side panel.** A clean-room
 fingerprint dataset we authored ourselves (platforms like Shopify and
@@ -49,7 +50,8 @@ checkout-extensibility check, a signal-loss risk indicator (an industry
 range plus the risk factors actually observed — never an invented
 per-store percentage), a Google Tag Gateway detector, a local PII scan
 (emails/phone numbers leaking into event parameters — field names only,
-values never shown or stored), Enhanced Conversions presence, product
+values never shown, and never kept in saved history), Enhanced
+Conversions presence, product
 JSON-LD sanity checks, a dataLayer timeline, and a one-click **fix library**
 with step-by-step repairs shipped inside the package.
 
@@ -63,13 +65,18 @@ import/export as a file; and a right-click **"Audit this page"** entry.
 ## Privacy
 
 Single-page audits run only when you click "Audit this page" (`activeTab`
-+ `scripting`). The funnel walk asks for host permission for the one domain
-you type, records into `chrome.storage.session` only, and removes both the
++ `scripting`). The funnel walk asks for host permission for the domain
+you type **and its www/apex twin** (the same site with and without
+"www"), records into `chrome.storage.session` only, and removes both the
 scripts and the permission when you stop. Audit history, reports,
 reminders, branding and theme live only in `chrome.storage.local` — your
-browser, your device, **never transmitted**. Permissions: `activeTab`,
-`scripting`, `storage`, `sidePanel`, `contextMenus`. No network calls, no
-data collected, nothing transmitted — ever.
+browser, your device, **never transmitted**. Saved history entries are
+stripped before they are written: they keep event names, platforms,
+parameter keys and shapes (counts, presence) — **never parameter
+values**, which can carry a customer's email or an order total — and the
+same stripping is applied to history exports and imports. Permissions:
+`activeTab`, `scripting`, `storage`, `sidePanel`, `contextMenus`. No
+network calls, no data collected, nothing transmitted — ever.
 
 ## Install
 
@@ -103,6 +110,8 @@ is live, the GitHub release is the canonical download.)
 | `test/run-quality-checks.mjs` | Quality-engine checks |
 | `test/run-stack-checks.mjs` | Profiler dataset + matcher checks |
 | `test/run-wave2-checks.mjs` | Wave 2 engine + watcher-bridge checks |
+| `test/run-v31-checks.mjs` | v3.1 checks: present-but-blocked detection + studio credit pack |
+| `test/run-v311-checks.mjs` | v3.1.1 checks: history value-stripping + health-score fairness scoping |
 | `test/OWNER-TEST.md` | The owner's load-unpacked test runbook, incl. the funnel-walk walkthrough |
 | `store/STORE-LISTING.md` | Chrome Web Store listing pack (not submitted) |
 

@@ -44,16 +44,45 @@
   function isAtc(e) { return !!ATC_EVENTS[normEvent(e)]; }
   function isCheckoutStart(e) { return !!CHECKOUT_EVENTS[normEvent(e)]; }
 
+  /* A value replaced by stripParamsForStore (section 19) is a string of
+   * the form '<...>' — '<value>' for a scalar, '<N items>' for an array.
+   * Validators treat a descriptor as "was present when audited, value not
+   * stored": presence checks pass, value checks are skipped, never
+   * failed. This is what lets a saved (stripped) audit be re-rendered
+   * and re-validated without inventing missing-field errors. */
+  function isStrippedValue(v) {
+    return typeof v === 'string' && /^<[^>]*>$/.test(v);
+  }
+  function strippedItemsCount(v) {
+    if (typeof v !== 'string') return null;
+    var m = /^<(\d+) items?>$/.exec(v);
+    return m ? parseInt(m[1], 10) : null;
+  }
   function itemsCount(params) {
     if (!params) return 0;
     if (typeof params.__itemsCount === 'number') return params.__itemsCount;
     if (Array.isArray(params.items)) return params.items.length;
     if (typeof params.items === 'number') return params.items; /* detector stores the count */
+    var sc = strippedItemsCount(params.items);
+    if (sc !== null) return sc;
     if (Array.isArray(params.contents)) return params.contents.length;
     if (typeof params.contents === 'number') return params.contents;
+    sc = strippedItemsCount(params.contents);
+    if (sc !== null) return sc;
     if (Array.isArray(params.products)) return params.products.length;
     if (typeof params.products === 'number') return params.products;
+    sc = strippedItemsCount(params.products);
+    if (sc !== null) return sc;
     return 0;
+  }
+  /* The raw stored value behind the first of `keys` that is present —
+   * valueOf() above already answers presence + numeric value; this one
+   * exists so callers can spot a stripped descriptor. */
+  function firstRaw(params, keys) {
+    for (var i = 0; i < keys.length; i++) {
+      if (params && params[keys[i]] !== undefined && params[keys[i]] !== null) return params[keys[i]];
+    }
+    return undefined;
   }
   function valueOf(params, keys) {
     for (var i = 0; i < keys.length; i++) {
@@ -162,7 +191,13 @@
     }
     function checkValueCurrency(sigId, event, params, rule) {
       var v = valueOf(params, rule.valueKeys);
-      if (!v.present || v.value === null) {
+      /* A stripped descriptor means the value WAS there when the live
+       * page was audited — it is simply not kept in a stored copy. Skip
+       * both value verdicts rather than fail a value we cannot see. */
+      var valueStripped = isStrippedValue(firstRaw(params, rule.valueKeys));
+      if (valueStripped) {
+        /* presence proven, amount unknown — nothing to judge */
+      } else if (!v.present || v.value === null) {
         add(sigId, event, 'error', 'MISSING_VALUE',
           pname(sigId) + ' ' + event + ' fired without a value — the platform records this conversion at 0 revenue.');
       } else if (!(v.value > 0)) {
@@ -192,7 +227,7 @@
           }
         } else if (isAtc(o.event) || isCheckoutStart(o.event)) {
           var v = valueOf(params, ['value']);
-          if (!v.present || v.value === null) {
+          if (!isStrippedValue(firstRaw(params, ['value'])) && (!v.present || v.value === null)) {
             add('google', o.event, 'warn', 'MISSING_VALUE',
               'GA4 ' + o.event + ' fired without a value — cart/checkout value reporting will be incomplete.');
           }
@@ -282,11 +317,18 @@
 
     var firedWhileDenied = [];
     if (states.ad_storage === 'denied') {
+      /* v3.1.1 fairness: a tag blockedTags() proves never ran (loader in
+       * the page, no global, no network, no IDs, no events) cannot have
+       * "fired" — exclude it here so the consent verdict and the
+       * blocked verdict never contradict each other. blockedTags is a
+       * hoisted function declaration (section 17), safe to call. */
+      var blockedIds = {};
+      blockedTags(audit || {}).forEach(function (b) { blockedIds[b.sigId] = true; });
       var adTags = (audit && audit.tags || []).filter(function (t) {
-        return t && t.found && t.category === 'Ad platform';
+        return t && t.found && t.category === 'Ad platform' && !blockedIds[t.id];
       });
       if (adTags.length === 0 && audit && audit.channels) {
-        adTags = audit.channels.filter(function (c) { return c && c.found; })
+        adTags = audit.channels.filter(function (c) { return c && c.found && !blockedIds[c.key]; })
           .map(function (c) { return { id: c.key, name: c.name }; });
       }
       firedWhileDenied = adTags.map(function (t) { return t.id; });
@@ -323,7 +365,7 @@
     { rule: 'Payload error — a purchase event missing (or zeroing) a required field: value, currency, transaction_id or items', points: -8, max: 32 },
     { rule: 'Payload warning — a cart/checkout event missing value or items', points: -3, max: 12 },
     { rule: 'Duplicate install — the same pixel ID initialised more than once on one channel', points: -10, max: 20 },
-    { rule: 'No Consent Mode signals on a page that runs ad or analytics tags', points: -10, max: 10 },
+    { rule: 'No Consent Mode signals on a page that runs Google tags (GA4 / Google Ads, or a Google Tag Manager container) — Consent Mode is a Google mechanism, so pages with no Google tags are never deducted for it', points: -10, max: 10 },
     { rule: 'Ad tags fired while ad_storage decoded as denied', points: -5, max: 5 },
     { rule: 'An installed ad platform observed zero events during this visit', points: -5, max: 15 },
     { rule: 'More than three unidentified third-party script hosts', points: -4, max: 4 }
@@ -365,14 +407,27 @@
     total += apply(2, dupCount, dupCount + ' channel(s) with a duplicated pixel install × −10 (cap −20)');
 
     var consent = decodeConsent(audit || {});
-    var hasAdOrAnalytics = tags.some(function (t) {
-      return t && t.found && (t.category === 'Ad platform' || t.category === 'Analytics');
+    /* v3.1.1 fairness: the no-signals deduction is scoped to Google.
+     * Consent Mode signals (gcs/gcd) only ever ride Google requests, so
+     * a page with no Google-family presence — the combined GA4 / Google
+     * Ads signature found, or a GTM container on the page — has no
+     * Consent Mode signal it could have sent, and is not deducted. A
+     * Meta/TikTok-only store with a perfect non-Google consent setup
+     * keeps its points. */
+    var hasGoogle = tags.some(function (t) {
+      return t && t.found && t.id === 'google';
     });
-    if (!hasAdOrAnalytics && audit && audit.channels) {
-      hasAdOrAnalytics = (audit.channels || []).some(function (c) { return c && c.found; });
+    if (!hasGoogle && audit && audit.channels) {
+      hasGoogle = (audit.channels || []).some(function (c) {
+        return c && c.found && c.key === 'google';
+      });
     }
-    if (!consent.present && hasAdOrAnalytics) {
-      total += apply(3, 1, 'No gcs/gcd parameters on any GA request, while ad/analytics tags are installed');
+    if (!hasGoogle && audit && audit.gtm &&
+        Array.isArray(audit.gtm.containers) && audit.gtm.containers.length > 0) {
+      hasGoogle = true;
+    }
+    if (!consent.present && hasGoogle) {
+      total += apply(3, 1, 'No gcs/gcd parameters on any GA request, while Google tags are installed');
     }
     if (consent.firedWhileDenied.length > 0) {
       total += apply(4, 1, consent.firedWhileDenied.length + ' ad platform(s) fired with ad_storage denied');
@@ -1082,7 +1137,7 @@
       ]
     },
     CONSENT_ABSENT: {
-      title: 'No Consent Mode signals on a page running ad/analytics tags',
+      title: 'No Consent Mode signals on a page running Google tags',
       steps: [
         'Install a consent banner that speaks Google Consent Mode v2 (most CMPs do) and set denied defaults before any tag loads.',
         'Confirm the defaults fire before the Google tag — order matters: consent default first, then gtag/GTM.',
@@ -1098,6 +1153,100 @@
       ]
     }
   };
+
+  /* ---------- 19. history-safe copy (v3.1.1) ---------- */
+
+  /*
+   * stripParamsForStore(audit) — the copy of an audit that may be
+   * PERSISTED (pa_history) or EXPORTED (history file). The live audit
+   * keeps real parameter values — the user is standing on the page and
+   * the current view is unchanged — but a stored copy must never keep
+   * them: an event parameter can carry a customer's email, phone or
+   * order total, and history lives on disk and leaves the browser in
+   * an export file. So every parameter VALUE is replaced by a shape
+   * descriptor that keeps everything the stored views legitimately
+   * need — event names, platforms, parameter KEYS, item counts, and
+   * the fact a value was present:
+   *
+   *   scalar (string / number / boolean / null) -> '<value>'
+   *   array                                     -> '<N items>' ('<1 item>')
+   *   object                                    -> same keys, values stripped recursively
+   *
+   * Detector metadata is shape, not data, and survives verbatim:
+   * `__itemsCount` (a count) and `__firstItemKeys` (a list of key
+   * NAMES). Item fields (items / contents / products) already hold a
+   * count number by detector construction and keep it. GA request URLs
+   * get the same treatment per query parameter: `en`, `gcs` and `gcd`
+   * (event name + consent state codes — the decode inputs) keep their
+   * values; every other parameter's value becomes '<value>' (URL-encoded
+   * in the string), and prN keys survive so item counts still parse.
+   *
+   * The input is never mutated — a deep copy is returned. Validators
+   * in this file recognise the descriptors (isStrippedValue /
+   * strippedItemsCount), so a stored audit re-renders and re-validates
+   * without inventing missing-field errors, and diffs — which compare
+   * tag IDs, event names and issue keys only — are unaffected.
+   */
+  var STRIPPED_SCALAR = '<value>';
+  function shapeParamValue(key, v, depth) {
+    if (key === '__itemsCount' && typeof v === 'number') return v;
+    if (key === '__firstItemKeys' && Array.isArray(v)) return v.slice();
+    if ((key === 'items' || key === 'contents' || key === 'products') &&
+        typeof v === 'number') return v;
+    if (Array.isArray(v)) {
+      return '<' + v.length + (v.length === 1 ? ' item>' : ' items>');
+    }
+    if (v !== null && typeof v === 'object') {
+      if (depth >= 2) return STRIPPED_SCALAR;
+      var out = {};
+      Object.keys(v).forEach(function (k) {
+        out[k] = shapeParamValue(k, v[k], depth + 1);
+      });
+      return out;
+    }
+    return STRIPPED_SCALAR;
+  }
+  var GA_KEEP_VALUE_KEYS = { en: 1, gcs: 1, gcd: 1 };
+  function stripGaRequestUrl(url) {
+    var s = String(url || '');
+    var qi = s.indexOf('?');
+    if (qi < 0) return s;
+    var head = s.slice(0, qi + 1);
+    var rest = s.slice(qi + 1);
+    var frag = '';
+    var hash = rest.indexOf('#');
+    if (hash >= 0) { frag = rest.slice(hash); rest = rest.slice(0, hash); }
+    var pairs = rest.split('&').map(function (pair) {
+      if (!pair) return pair;
+      var eq = pair.indexOf('=');
+      var k = eq < 0 ? pair : pair.slice(0, eq);
+      var key = k;
+      try { key = decodeURIComponent(k.replace(/\+/g, ' ')); } catch (e) { /* keep raw */ }
+      if (GA_KEEP_VALUE_KEYS[key]) return pair;
+      return k + '=%3Cvalue%3E';
+    });
+    return head + pairs.join('&') + frag;
+  }
+  function stripParamsForStore(audit) {
+    if (!audit || typeof audit !== 'object') return audit;
+    var copy;
+    try { copy = JSON.parse(JSON.stringify(audit)); }
+    catch (e) { return audit; }
+    if (Array.isArray(copy.eventParams)) {
+      copy.eventParams = copy.eventParams.map(function (e) {
+        if (!e || !e.params || typeof e.params !== 'object' || Array.isArray(e.params)) return e;
+        var params = {};
+        Object.keys(e.params).forEach(function (k) {
+          params[k] = shapeParamValue(k, e.params[k], 0);
+        });
+        return { sigId: e.sigId, event: e.event, params: params };
+      });
+    }
+    if (Array.isArray(copy.gaRequests)) {
+      copy.gaRequests = copy.gaRequests.map(stripGaRequestUrl);
+    }
+    return copy;
+  }
 
   var api = {
     validatePayloads: validatePayloads,
@@ -1120,7 +1269,8 @@
     jsonLdCheck: jsonLdCheck,
     blockedTags: blockedTags,
     blockedSummary: blockedSummary,
-    FIX_LIBRARY: FIX_LIBRARY
+    FIX_LIBRARY: FIX_LIBRARY,
+    stripParamsForStore: stripParamsForStore
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   global.SyncOpsQuality = api;

@@ -286,10 +286,17 @@ let hs2 = Q.healthScore(auditWith({}), [
 ]);
 check('error cap: 6 errors deduct −32, not −48', hs2.score === 68, 'score = ' + hs2.score);
 
+/* v3.1.1: the consent deduction is scoped to Google tags — the fixture
+ * therefore carries a found Google tag (Analytics category, so the
+ * silent-ad-platform rule does not also fire). The no-Google case is
+ * covered in run-v311-checks.mjs. */
 hs2 = Q.healthScore(auditWith({
-  tags: [{ id: 'meta', name: 'Meta', category: 'Ad platform', found: true, eventCapable: true, events: ['PageView'], warnings: [] }]
+  tags: [
+    { id: 'meta', name: 'Meta', category: 'Ad platform', found: true, eventCapable: true, events: ['PageView'], warnings: [] },
+    { id: 'google', name: 'Google Ads & GA4', category: 'Analytics', found: true, eventCapable: true, events: [], warnings: [] }
+  ]
 }), []);
-check('consent absent with ad tags installed -> −10 (score 90, Strong)',
+check('consent absent with Google tags installed -> −10 (score 90, Strong)',
   hs2.score === 90 && hs2.grade === 'Strong', 'score = ' + hs2.score);
 
 hs2 = Q.healthScore(auditWith({
@@ -306,8 +313,9 @@ check('clean audit -> 100, Strong, empty breakdown',
   hs2.score === 100 && hs2.grade === 'Strong' && hs2.breakdown.length === 0, JSON.stringify(hs2));
 
 /* Maximum realistic damage, by hand: errors capped −32 · warns capped −12 ·
- * duplicates 2 tags −20 · silent ad platforms 3 −15 · consent absent −10 ·
- * unidentified −4 = −93 -> score 7, Critical, and never below 0. */
+ * duplicates 2 tags −20 · silent ad platforms 3 −15 · unidentified −4 = −83
+ * -> score 17, Critical, and never below 0. (v3.1.1: no consent deduction
+ * here — the fixture runs no Google tags, and the −10 is Google-scoped.) */
 const maxDamage = auditWith({
   tags: [0, 1, 2].map(n => ({
     id: 'ad' + n, name: 'Ad ' + n, category: 'Ad platform', found: true, eventCapable: true,
@@ -319,8 +327,8 @@ hs2 = Q.healthScore(maxDamage, [
   ...Array(6).fill({ sigId: 'google', event: 'Purchase', severity: 'error', code: 'X', message: 'x' }),
   ...Array(6).fill({ sigId: 'google', event: 'AddToCart', severity: 'warn', code: 'Y', message: 'x' })
 ]);
-check('maximum rubric damage -> score exactly 7, Critical, never negative',
-  hs2.score === 7 && hs2.grade === 'Critical', 'score = ' + hs2.score + ' ' + JSON.stringify(hs2.breakdown));
+check('maximum rubric damage -> score exactly 17, Critical, never negative',
+  hs2.score === 17 && hs2.grade === 'Critical', 'score = ' + hs2.score + ' ' + JSON.stringify(hs2.breakdown));
 
 /* ---------- 5. can't-see checklist ---------- */
 section('cantSeeChecklist');
@@ -355,8 +363,10 @@ check('addedEvents / removedEvents in sig:event form',
 check('fixedIssues = the old MISSING_TXN; newIssues = the new MISSING_VALUE',
   diff.fixedIssues.length === 1 && diff.fixedIssues[0].code === 'MISSING_TXN' &&
   diff.newIssues.length === 1 && diff.newIssues[0].code === 'MISSING_VALUE', JSON.stringify(diff));
-/* both audits by hand: 1 error (−8) + consent absent with ad/analytics (−10) = 82 */
-check('scoreDelta is 0 for this pair (82 -> 82)', diff.scoreDelta === 0, 'delta = ' + diff.scoreDelta);
+/* By hand under the v3.1.1 Google-scoped consent rule: oldA runs a Google
+ * tag with no consent signals -> 1 error (−8) + consent absent (−10) = 82;
+ * newA runs no Google tags at all -> 1 error (−8) only = 92. Delta +10. */
+check('scoreDelta is +10 for this pair (82 -> 92)', diff.scoreDelta === 10, 'delta = ' + diff.scoreDelta);
 
 /* ---------- 7. exporters ---------- */
 section('toCSV / toJSON');

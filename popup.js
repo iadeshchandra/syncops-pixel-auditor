@@ -1013,7 +1013,7 @@ function loadConsentBaseline() {
 
 function startConsentTest() {
   if (!lastResult) return;
-  consentBaseline = { audit: lastResult, ts: new Date().toISOString() };
+  consentBaseline = { audit: storedAuditCopy(lastResult), ts: new Date().toISOString() };
   $('consentTestResults').textContent = '';
   if (chrome.storage && chrome.storage.session) {
     var obj = {};
@@ -1328,6 +1328,24 @@ function renderCantSee() {
 
 /* ----- history (chrome.storage.local, this device only) ----- */
 
+/* v3.1.1: history persists a STRIPPED copy of the audit — event names,
+ * platforms, parameter keys and shapes, never parameter values (a value
+ * can be a customer's email or an order total). The live result the user
+ * is looking at is never touched. If the quality engine is somehow
+ * unavailable, fall back to dropping the parameter carriers entirely
+ * rather than storing raw values. (Identical helper in panel.js.) */
+function storedAuditCopy(result) {
+  if (Q && typeof Q.stripParamsForStore === 'function') {
+    var stripped = qCall(function () { return Q.stripParamsForStore(result); });
+    if (stripped) return stripped;
+  }
+  var copy = {};
+  Object.keys(result || {}).forEach(function (k) { copy[k] = result[k]; });
+  copy.eventParams = [];
+  copy.gaRequests = [];
+  return copy;
+}
+
 function loadHistory(cb) {
   if (!chrome.storage || !chrome.storage.local) { cb([]); return; }
   chrome.storage.local.get([HISTORY_KEY], function (items) {
@@ -1434,7 +1452,7 @@ function saveCurrentAudit() {
       ts: new Date().toISOString(),
       url: lastResult.url || '',
       host: lastResult.host || '',
-      audit: lastResult,
+      audit: storedAuditCopy(lastResult),
       issues: lastQuality.issues || [],
       score: lastQuality.score || null
     });
@@ -1474,7 +1492,7 @@ function exportStamp(result) {
 function openClientReport() {
   if (!lastResult) return;
   var payload = {
-    audit: lastResult,
+    audit: storedAuditCopy(lastResult),
     issues: lastQuality ? lastQuality.issues : [],
     score: lastQuality ? lastQuality.score : null,
     consent: lastQuality ? lastQuality.consent : null,

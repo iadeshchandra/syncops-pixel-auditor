@@ -334,6 +334,34 @@ function buildRemindControls(host) {
 
 /* ---------- v3 Wave 3: history list + import/export (pa_history) ---------- */
 
+/* v3.1.1: history persists and exports STRIPPED copies of audits —
+ * event names, platforms, parameter keys and shapes, never parameter
+ * values (a value can be a customer's email or an order total). Applied
+ * on export (older entries saved before v3.1.1 may still hold values)
+ * and on import (an export file from an older version is stripped
+ * before it is stored). If the quality engine is somehow unavailable,
+ * fall back to dropping the parameter carriers entirely rather than
+ * storing raw values. (Identical helper in popup.js.) */
+function storedAuditCopy(result) {
+  if (Q && typeof Q.stripParamsForStore === 'function') {
+    var stripped = qCall(function () { return Q.stripParamsForStore(result); });
+    if (stripped) return stripped;
+  }
+  var copy = {};
+  Object.keys(result || {}).forEach(function (k) { copy[k] = result[k]; });
+  copy.eventParams = [];
+  copy.gaRequests = [];
+  return copy;
+}
+
+function strippedEntry(entry) {
+  if (!entry || typeof entry !== 'object' || !entry.audit) return entry;
+  var out = {};
+  Object.keys(entry).forEach(function (k) { out[k] = entry[k]; });
+  out.audit = storedAuditCopy(entry.audit);
+  return out;
+}
+
 var HISTORY_KEY = 'pa_history';
 var HISTORY_CAP = 50;
 
@@ -382,7 +410,7 @@ function renderPanelHistory() {
 
 function exportHistory() {
   loadHistory(function (entries) {
-    var blob = new Blob([JSON.stringify(entries, null, 2)],
+    var blob = new Blob([JSON.stringify(entries.map(strippedEntry), null, 2)],
       { type: 'application/json;charset=utf-8' });
     var url = URL.createObjectURL(blob);
     var a = document.createElement('a');
@@ -419,7 +447,7 @@ function importHistory(file) {
       return e && typeof e === 'object' &&
         typeof e.ts === 'string' && typeof e.url === 'string' &&
         e.audit && typeof e.audit === 'object';
-    });
+    }).map(strippedEntry);
     if (valid.length === 0) {
       show('Import failed — no recognisable saved audits in that file. Nothing was changed.');
       return;

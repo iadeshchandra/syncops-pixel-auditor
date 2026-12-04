@@ -46,9 +46,26 @@ Status key: **LIVE** = on the public site · **BUILT** = in the extension code, 
 - Suites: run-checks 129/129 (2 v2.0 assertions updated in place, walk-session protection kept scoped), run-quality-checks 66/66; hand spot-check: GA4 purchase missing currency/txn/items flagged exactly, consent all-denied decoded, score maths matches rubric
 - ZIP built: syncops-pixel-auditor-v2.1.0.zip (51 KB, 17 files, manifest 2.1.0), sha256 218f99e6…cfe9
 
+## F3. v3.0.0 COMPLETE — SHIPPED + verified (4 Dec 22:16)
+- Everything built: profiler merged (detector stackCtx: 108 globals / 64 selectors / cookie names only), side panel + background.js (context menu), popup stack preview; Wave 2 all (watcher + bridge, ID consistency — adapter reconciled by parent, consent test, dup explainer, Shopify, signal-loss, gateway, PII, EC, JSON-LD, FIX_LIBRARY); Wave 3 + parked (journey templates, reminders, validator links, dark mode, history import/export); README + STORE-LISTING rewritten to v3.0.
+- Integration by parent: run-checks assertions updated (permissions ×5, injection list, version), manifest 3.0.0. Suites: 129 + 66 + 24 + 63 = 282/282 green. No-network scan clean across all shipped JS.
+- Pushed d564ff6 (remote manifest read-back 3.0.0); Release v3.0.0 LIVE as Latest, asset 104 KB, GitHub sha256 == 8c1d589b…b06. Seed record flipped; SyncOps chat notified (incl. profiler line for the page copy).
+
+## F4. v3.1.0 — SHIPPED + verified (4 Dec 22:31)
+- Blocked-state third state (quality.blockedTags/blockedSummary + detector scriptUrls; GTM silent-container flag; stub-snippet shape deliberately NOT flagged). Parent integration fix: blocked tags de-counted from found lists/coverage/text report in popup + panel (detector's found includes script-only presence — display layer now counts them once, as not-running).
+- Credit pack: panel About block, popup services line, fix-list closing door, report footer credit.
+- Suites 318/318 (129+66+24+63+36). Pushed 8c515a5; Release v3.1.0 LIVE as Latest (109 KB, sha256 583c3278…da6 GitHub-matched). Seed record flipped; SyncOps chat notified app-side only per owner's new routing rule (22:26).
+
 ## F. Still PENDING (nothing here is done until it says so)
 
 - Extensions hub (/extensions) + /extensions/pixel-auditor page integration, and the console Extensions tab itself (SyncOps chat builds; seed record ready)
 - 10–11 real screenshots (owner's Chrome, after load test)
 - Owner load test → $5 Chrome Web Store developer registration → store submission (owner-hand gates)
 - v2.1 improvements (from the gaps audit): persist last audit, why-it-matters lines, walk "capture now" for interaction events, Consent Mode readout, JSON export
+
+## v3.1.1 — Privacy & Fairness (built 4 Dec, 358/358 checks)
+- stripParamsForStore: history save, history export/import, client-report payload AND consent-test baseline all store stripped copies only (values → shape descriptors; GA consent codes preserved so stored audits still decode/validate/diff). Live view unchanged.
+- Health score: Consent-Mode −10 only when Google tags/GTM present; blocked tags excluded from firedWhileDenied (decodeConsent-level fix — popup/panel/report all inherit).
+- Manifest 3.1.1; description = store summary verbatim (131 chars).
+- Listing/policy package rewritten: STORE-LISTING (single-purpose, anti-spam counted, title 69/75, justifications), PRIVACY-POLICY-REQUIRED-TEXT (+ verbatim Limited Use block for site), SUBMISSION-CHECKLIST Gates 0–5.
+- BEST-IN-SECTOR-PLAN-2026-12-04.md holds the merged audit+research roadmap (P1: Shopify sandbox "not observable" verdicts, accuracy corpus, evidence drawer).

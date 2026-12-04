@@ -45,7 +45,7 @@ section('manifest.json');
 const manifest = JSON.parse(readFileSync(join(root, 'manifest.json'), 'utf8'));
 check('manifest_version is 3', manifest.manifest_version === 3);
 check('name is "SyncOps Pixel Auditor"', manifest.name === 'SyncOps Pixel Auditor');
-check('version is 3.1.0', manifest.version === '3.1.0');
+check('version is 3.1.1', manifest.version === '3.1.1');
 check('description ≤ 132 chars (store limit)',
   typeof manifest.description === 'string' && manifest.description.length <= 132,
   'length = ' + (manifest.description || '').length);

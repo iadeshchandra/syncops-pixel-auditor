@@ -13,7 +13,7 @@
     "service_worker": "background.js"
   },
   "default_locale": "en",
-  "description": "Audit every pixel & tag on a page \u2014 30+ platforms, duplicates & events, plus funnel-walk coverage. Honest about CAPI limits.",
+  "description": "One click shows which tracking tags a page really runs and whether their events and consent are right \u2014 read locally, nothing sent.",
   "icons": {
     "128": "icons/icon128.png",
     "16": "icons/icon16.png",
@@ -36,5 +36,5 @@
   "side_panel": {
     "default_path": "panel.html"
   },
-  "version": "3.1.0"
+  "version": "3.1.1"
 }
