@@ -1,5 +1,5 @@
 /*
- * Icon generator for SyncOps Pixel Auditor.
+ * Icon generator for Pixel Lens by SyncOps.
  *
  * Dependency-free: rasterises the emerald "pulse" mark on a deep-navy rounded
  * square at 4x supersampling, then encodes real PNGs with node's built-in

@@ -1,5 +1,5 @@
 # Console Monetization & Licensing System — FULL SPEC (5 Dec 2026)
-For the SyncOps console. Serves Pixel Auditor today and EVERY future extension.
+For the SyncOps console. Serves Pixel Lens today and EVERY future extension.
 Design v2 (console-sovereign) governs: MONETIZATION-SYSTEM-DESIGN-2026-12-05.md.
 
 ## 0. Separation law (owner, 5 Dec)
@@ -82,7 +82,7 @@ the same features.js pattern with its own registry.
   copied into leads/orders.
 
 ## 6. Build order
-1. Collections + Plans/Features tabs + config generation (Pixel Auditor).
+1. Collections + Plans/Features tabs + config generation (Pixel Lens).
 2. Licenses tab (manual issue/revoke/extend) + verify endpoint.
 3. Reports tab (per-extension + combined, CSV).
 4. Site pricing section per extension (renders when plansPublished).

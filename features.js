@@ -1,5 +1,5 @@
 /*
- * SyncOps Pixel Auditor — feature registry + entitlement reader (v3.2).
+ * Pixel Lens by SyncOps — feature registry + entitlement reader (v3.2).
  *
  * Design: MONETIZATION-SYSTEM-DESIGN-2026-12-05.md (design v2 — the
  * owner's correction: NO hardcoded pro system). The console is the only

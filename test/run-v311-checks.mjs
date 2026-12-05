@@ -1,5 +1,5 @@
 /*
- * SyncOps Pixel Auditor — v3.1.1 checks (node, no dependencies).
+ * Pixel Lens by SyncOps — v3.1.1 checks (node, no dependencies).
  *
  * Covers the v3.1.1 fairness + privacy patch:
  *   - quality.js stripParamsForStore: the copy of an audit that may be
@@ -183,7 +183,11 @@ const blockedMeta = tag('meta', {
   found: true, /* the detector counts the loader itself as presence */
   signals: { global: false, script: true, network: false },
   scriptUrls: ['https://connect.facebook.net/en_US/fbevents.js'],
-  ids: [], events: [], eventCapable: false
+  /* v3.3.0: eventCapable:true — the shape the real detector emits for
+   * every signature with event sources (detector.js sets it from
+   * sig.eventSources). The old `false` let the "blocked-only → 100"
+   * check pass without the silent-rule exclusion ever being exercised. */
+  ids: [], events: [], eventCapable: true
 });
 const firedTikTok = tag('tiktok', {
   found: true, signals: { global: true, script: false, network: true },
@@ -215,7 +219,87 @@ check('only a blocked tag present -> firedWhileDenied empty, no −5',
   consent.firedWhileDenied.length === 0 && hs.score === 100,
   'fired = ' + JSON.stringify(consent.firedWhileDenied) + ' score = ' + hs.score);
 
-/* ---------- 3. manifest ---------- */
+/* ---------- 3. pa_last_audit — only stripped copies are stored (P0-3) ---------- */
+section('pa_last_audit — the last audit on disk is stripped, never raw');
+const popupJs = readFileSync(join(root, 'popup.js'), 'utf8');
+const panelJs = readFileSync(join(root, 'panel.js'), 'utf8');
+const reportJs = readFileSync(join(root, 'report.js'), 'utf8');
+function fnBody(src, name) {
+  var m = src.match(new RegExp('function ' + name + '\\([\\s\\S]*?\\n\\}'));
+  return m ? m[0] : '';
+}
+const popupSave = fnBody(popupJs, 'saveLastAudit');
+const panelSave = fnBody(panelJs, 'saveLastAudit');
+check('popup.js saveLastAudit routes through storedAuditCopy',
+  popupSave.includes('storedAuditCopy(result)'), popupSave);
+check('popup.js saveLastAudit holds NO raw audit write',
+  !popupSave.includes('obj[LAST_AUDIT_KEY] = result;'), popupSave);
+check('panel.js saveLastAudit routes through storedAuditCopy',
+  panelSave.includes('storedAuditCopy(result)'), panelSave);
+check('panel.js saveLastAudit holds NO raw audit write',
+  !panelSave.includes('obj[LAST_AUDIT_KEY] = result;'), panelSave);
+check('no raw pa_last_audit write anywhere in either UI file',
+  !popupJs.includes('obj[LAST_AUDIT_KEY] = result;') &&
+  !panelJs.includes('obj[LAST_AUDIT_KEY] = result;'));
+check('quality.js exports the new P0 helpers',
+  typeof Q.checkoutSandbox === 'function' && typeof Q.purchaseEventsObserved === 'function');
+
+/* ---------- 4. consent-held stub fairness (P0-5a) ---------- */
+section('firedWhileDenied — a consent-held stub pixel never fired');
+const stubMeta = tag('meta', {
+  found: true,
+  /* Global + queued ID present, library held by consent: no network,
+   * no events. blockedTags() deliberately does NOT flag this shape
+   * (it carries its ID), which is exactly why the old decodeConsent
+   * accused it. */
+  signals: { global: true, script: false, network: false },
+  scriptUrls: [], ids: ['123456789'], events: [], eventCapable: true
+});
+const stubAudit = auditWith({
+  gaRequests: [GA + '&en=page_view&gcs=G100'],
+  tags: [stubMeta]
+});
+check('fixture sanity: blockedTags does NOT flag the stub (it carries its queued ID)',
+  !Q.blockedTags(stubAudit).some(b => b.sigId === 'meta'),
+  JSON.stringify(Q.blockedTags(stubAudit)));
+check('the stub is NOT accused of firing while denied',
+  JSON.stringify(Q.decodeConsent(stubAudit).firedWhileDenied) === JSON.stringify([]),
+  JSON.stringify(Q.decodeConsent(stubAudit).firedWhileDenied));
+const stubHs = Q.healthScore(stubAudit, []);
+check('stub-only audit: no −5 firedWhileDenied — only the −5 silent (score 95, not 90)',
+  stubHs.score === 95 &&
+  stubHs.breakdown.filter(b => /fired while ad_storage/.test(b.label)).length === 0 &&
+  stubHs.breakdown.filter(b => /observed zero events/.test(b.label)).length === 1,
+  'score = ' + stubHs.score + ' ' + JSON.stringify(stubHs.breakdown));
+
+/* ---------- 5. wiring — sandbox verdict + earned payload line (P0-1, P0-4) ---------- */
+section('wiring — sandbox verdict and earned payload line in all three UIs');
+check('popup.js calls shopifyCheck in render() and hides the missing list on sandbox pages',
+  popupJs.includes('function renderShopify') &&
+  popupJs.includes('Q.shopifyCheck(result, detections)') &&
+  popupJs.includes("$('missingTitle').hidden = isSandbox"));
+check('popup.js plain-text report suppresses NOT FOUND on sandbox pages',
+  popupJs.includes('NOT FOUND — NOT APPLICABLE ON THIS PAGE') &&
+  popupJs.includes('repSandbox'));
+check('panel.js calls shopifyCheck, hides its missing list, and shows the sandbox explainer',
+  panelJs.includes('function renderShopify') &&
+  panelJs.includes("$('panelMissingTitle').hidden = isSandbox") &&
+  panelJs.includes('s.checkoutSandbox'));
+check('report.js suppresses the "Core channels not found" line on sandbox pages',
+  reportJs.includes('repSandbox') && reportJs.includes('sandboxNote'));
+check('all three payload sections gate the "look complete" line on observed purchases',
+  popupJs.includes('purchaseEventsObserved') &&
+  panelJs.includes('purchaseEventsObserved') &&
+  reportJs.includes('purchaseEventsObserved'));
+check('all three payload sections carry the "nothing to validate yet" line',
+  popupJs.includes('nothing to validate yet') &&
+  panelJs.includes('nothing to validate yet') &&
+  reportJs.includes('nothing to validate yet'));
+check('no renderPayload still hides the empty line on issues alone',
+  !popupJs.includes("$('payloadEmpty').hidden = bundle.issues.length > 0;") &&
+  !panelJs.includes("$('panelPayloadEmpty').hidden = bundle.issues.length > 0;") &&
+  !reportJs.includes("$('payloadEmpty').hidden = issues.length > 0;"));
+/* ---------- 6. manifest ---------- */
 section('manifest — v3.1.1');
 const manifest = JSON.parse(readFileSync(join(root, 'manifest.json'), 'utf8'));
 /* This suite guards the v3.1.1 behaviours, not the exact version pin —
@@ -232,10 +316,9 @@ check('description is the rewritten natural sentence (no stale v2 text)',
   /read locally, nothing sent/.test(manifest.description) && !/30\+/.test(manifest.description),
   manifest.description);
 
-/* ---------- 4. wiring (text-level, house pattern) ---------- */
+/* ---------- 7. wiring (text-level, house pattern) ---------- */
 section('wiring — only stripped copies are stored or exported');
-const popupJs = readFileSync(join(root, 'popup.js'), 'utf8');
-const panelJs = readFileSync(join(root, 'panel.js'), 'utf8');
+/* popupJs / panelJs / reportJs are read in §3 above. */
 check('popup.js defines storedAuditCopy over Q.stripParamsForStore',
   popupJs.includes('function storedAuditCopy') && popupJs.includes('Q.stripParamsForStore'));
 check('popup.js history save stores the stripped copy',

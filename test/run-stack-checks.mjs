@@ -1,5 +1,5 @@
 /*
- * SyncOps Pixel Auditor — v3 Phase A1 checks (node, no dependencies).
+ * Pixel Lens by SyncOps — v3 Phase A1 checks (node, no dependencies).
  *
  * Covers the profiler wiring in detector.js: when stack-data.js is
  * injected before detector.js, the audit result carries `stackCtx` — the

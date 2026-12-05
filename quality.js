@@ -1,5 +1,5 @@
 /*
- * SyncOps Pixel Auditor — quality layer (v2.1 "Quality & Proof").
+ * Pixel Lens by SyncOps — quality layer (v2.1 "Quality & Proof").
  *
  * Pure functions over a detector.js audit result. No DOM, no network, no
  * storage — the popup (and the Node checks) call these and render what
@@ -158,6 +158,22 @@
     return out;
   }
 
+  /*
+   * purchaseEventsObserved(audit) — how many purchase / add-to-cart /
+   * begin-checkout observations this audit actually saw, across both
+   * sources. The payload section judges exactly these events, so the
+   * "payloads look complete" line may only ever be shown when this
+   * count is >= 1: zero observed purchases means nothing was
+   * validated, not that everything is fine.
+   */
+  function purchaseEventsObserved(audit) {
+    var count = 0;
+    allObservations(audit).forEach(function (o) {
+      if (isPurchase(o.event) || isAtc(o.event) || isCheckoutStart(o.event)) count++;
+    });
+    return count;
+  }
+
   /* ---------- 1. payload validation ---------- */
 
   /*
@@ -250,43 +266,60 @@
   /*
    * gcs — Google Consent Status, carried on GA requests:
    *   "G1" + <ad_storage> + <analytics_storage>, each '1' = granted,
-   *   '0' = denied. (Consent Mode v1 parameters; still sent under v2.)
+   *   '0' = denied, '-' = not required (no consent law applies to this
+   *   visitor, e.g. US traffic). Case-insensitive: lowercase "g1…" is
+   *   the same signal. (Consent Mode v1 parameters; still sent under v2.)
    *
-   * gcd — Google Consent (v2), e.g. "11p1p1p1p5":
-   *   the leading "11" is the format marker; then one <letter><digit>
-   *   pair per consent type, in the fixed order ad_storage,
-   *   analytics_storage, ad_user_data, ad_personalization. The LETTER is
-   *   the state: 't' = granted, 'p' = denied, 'n' = not set. The digit is
-   *   a source marker recording how that state was set (default command,
+   * gcd — Google Consent (v2), e.g. "11p1p1p1p5" or "13r1r1r1r5":
+   *   the leading "11" (2023-era) or "13" (2026 traffic) is the format
+   *   marker; then one <letter><digit> pair per consent type, in the
+   *   fixed order ad_storage, analytics_storage, ad_user_data,
+   *   ad_personalization. The LETTER is the state; the digit is a
+   *   source marker recording how that state was set (default command,
    *   update command, …); the granted/denied decode reads letters only.
+   *   Letters seen in the wild (Google extended the set after v2
+   *   shipped — earlier decoders knew only t/p):
+   *     granted: t, v, r, n      denied: p, q, u, m      unset: l
+   *   Anything else decodes to unset rather than inventing a verdict.
    */
   var CONSENT_TYPES = ['ad_storage', 'analytics_storage', 'ad_user_data', 'ad_personalization'];
   function decodeGcs(gcs) {
-    var m = /^G1(.)(.)/.exec(String(gcs || ''));
+    var m = /^g1(.)(.)/i.exec(String(gcs || ''));
     if (!m) return null;
-    function st(c) { return c === '1' ? 'granted' : (c === '0' ? 'denied' : 'unset'); }
+    function st(c) {
+      if (c === '1') return 'granted';
+      if (c === '0') return 'denied';
+      if (c === '-') return 'not required';
+      return 'unset';
+    }
     return { ad_storage: st(m[1]), analytics_storage: st(m[2]) };
   }
   function decodeGcd(gcd) {
     var s = String(gcd || '');
-    if (!/^11/.test(s)) return null;
+    if (!/^1[13]/.test(s)) return null;
     var rest = s.slice(2);
     var pairs = rest.match(/[a-z][0-9a-z]?/gi) || [];
     if (pairs.length === 0) return null;
     var out = {};
     CONSENT_TYPES.forEach(function (type, i) {
       var letter = pairs[i] ? pairs[i].charAt(0).toLowerCase() : null;
-      out[type] = letter === 't' ? 'granted' : (letter === 'p' ? 'denied' : 'unset');
+      out[type] = (letter === 't' || letter === 'v' || letter === 'r' || letter === 'n') ? 'granted'
+        : ((letter === 'p' || letter === 'q' || letter === 'u' || letter === 'm') ? 'denied' : 'unset');
     });
     return out;
   }
 
   function decodeConsent(audit) {
-    var gcs = null, gcd = null;
+    /* Last request wins: consent can change mid-visit (default denied,
+     * then the visitor accepts), so the decode must read the LATEST
+     * gcs/gcd, not the first. When the first and last differ, the
+     * change is flagged — a grant-after-deny that read as denied
+     * was the pre-fix behaviour. */
+    var gcs = null, gcd = null, firstGcs = null, firstGcd = null;
     (audit && audit.gaRequests || []).forEach(function (u) {
       var q = parseQuery(u);
-      if (gcs === null && q.gcs) gcs = q.gcs;
-      if (gcd === null && q.gcd) gcd = q.gcd;
+      if (q.gcs) { if (firstGcs === null) firstGcs = q.gcs; gcs = q.gcs; }
+      if (q.gcd) { if (firstGcd === null) firstGcd = q.gcd; gcd = q.gcd; }
     });
     var states = {};
     CONSENT_TYPES.forEach(function (t) { states[t] = 'unset'; });
@@ -299,6 +332,12 @@
         present: false, states: states,
         raw: { gcs: gcs, gcd: gcd }, notes: notes, firedWhileDenied: []
       };
+    }
+    if (firstGcs !== null && firstGcs !== gcs) {
+      notes.push('Consent signals changed during this page load — the latest values are shown (first gcs ' + firstGcs + ', latest ' + gcs + ').');
+    }
+    if (firstGcd !== null && firstGcd !== gcd) {
+      notes.push('Consent signals changed during this page load — the latest values are shown (first gcd ' + firstGcd + ', latest ' + gcd + ').');
     }
     if (fromGcd) {
       CONSENT_TYPES.forEach(function (t) { states[t] = fromGcd[t]; });
@@ -325,7 +364,17 @@
       var blockedIds = {};
       blockedTags(audit || {}).forEach(function (b) { blockedIds[b.sigId] = true; });
       var adTags = (audit && audit.tags || []).filter(function (t) {
-        return t && t.found && t.category === 'Ad platform' && !blockedIds[t.id];
+        if (!t || !t.found || t.category !== 'Ad platform' || blockedIds[t.id]) return false;
+        /* A stub-held tag (consent holding the library — global and/or
+         * queued ID present, no network, no events) never fired
+         * anything this visit. Only an observed firing counts as
+         * "fired while denied": a tag with network===false and zero
+         * events is excluded even when blockedTags() does not catch
+         * it (blockedTags requires an empty ID list, and a stub
+         * legitimately carries its queued ID). */
+        var sig = t.signals || {};
+        if (sig.network === false && (t.events || []).length === 0) return false;
+        return true;
       });
       if (adTags.length === 0 && audit && audit.channels) {
         adTags = audit.channels.filter(function (c) { return c && c.found && !blockedIds[c.key]; })
@@ -367,7 +416,7 @@
     { rule: 'Duplicate install — the same pixel ID initialised more than once on one channel', points: -10, max: 20 },
     { rule: 'No Consent Mode signals on a page that runs Google tags (GA4 / Google Ads, or a Google Tag Manager container) — Consent Mode is a Google mechanism, so pages with no Google tags are never deducted for it', points: -10, max: 10 },
     { rule: 'Ad tags fired while ad_storage decoded as denied', points: -5, max: 5 },
-    { rule: 'An installed ad platform observed zero events during this visit', points: -5, max: 15 },
+    { rule: 'An installed ad platform observed zero events during this visit — a tag proven blocked (loader present, tag never ran) is not counted, and the rule does not apply on a Shopify checkout sandbox page, where events are unobservable', points: -5, max: 15 },
     { rule: 'More than three unidentified third-party script hosts', points: -4, max: 4 }
   ];
 
@@ -433,9 +482,24 @@
       total += apply(4, 1, consent.firedWhileDenied.length + ' ad platform(s) fired with ad_storage denied');
     }
     var silent = 0;
-    tags.forEach(function (t) {
-      if (t && t.found && t.category === 'Ad platform' && t.eventCapable && (t.events || []).length === 0) silent++;
-    });
+    /* v3.3.0 fairness: a tag blockedTags() proves never ran (loader in
+     * the page, no global, no network, no IDs, no events) observed zero
+     * events because it never ran — counting it "silent" contradicts
+     * the blocked verdict. And on a Shopify checkout sandbox page no
+     * ad platform's events are observable at all, so the silent rule
+     * cannot judge anything there and is skipped outright.
+     * checkoutSandbox is a hoisted function declaration (section 11),
+     * safe to call. */
+    var sandboxBlockedIds = {};
+    blockedTags(audit || {}).forEach(function (b) { sandboxBlockedIds[b.sigId] = true; });
+    var isSandboxPage = false;
+    try { isSandboxPage = !!checkoutSandbox(audit || {}).sandbox; } catch (e) { isSandboxPage = false; }
+    if (!isSandboxPage) {
+      tags.forEach(function (t) {
+        if (t && t.found && t.category === 'Ad platform' && t.eventCapable &&
+            (t.events || []).length === 0 && !sandboxBlockedIds[t.id]) silent++;
+      });
+    }
     total += apply(5, silent, silent + ' installed ad platform(s) with zero observed events × −5 (cap −15)');
     var unid = (audit && audit.unidentified || []).length;
     if (unid > 3) total += apply(6, 1, unid + ' unidentified third-party script hosts');
@@ -529,7 +593,7 @@
     audit = audit || {};
     issues = issues || [];
     var lines = [];
-    lines.push('SyncOps Pixel Auditor — audit export');
+    lines.push('Pixel Lens by SyncOps — audit export');
     lines.push(csvRow(['Host', audit.host || '']));
     lines.push(csvRow(['URL', audit.url || '']));
     lines.push(csvRow(['Audited at', audit.auditedAt || '']));
@@ -571,7 +635,7 @@
   function toJSON(audit, issues, score, consent, dedup) {
     audit = audit || {};
     var out = {
-      tool: 'SyncOps Pixel Auditor',
+      tool: 'Pixel Lens by SyncOps',
       exportVersion: '2.1',
       host: audit.host || '',
       url: audit.url || '',
@@ -736,6 +800,63 @@
 
   var SHOPIFY_DEADLINE_NOTE = 'Shopify retired checkout.liquid additional scripts; non-Plus stores auto-upgrade by 26 Aug 2026 — if this store is not on Plus, confirm its tracking lives in Customer Events / Web Pixels, not legacy scripts.';
 
+  /*
+   * checkoutSandbox(audit, stackMatches) — is this a Shopify checkout /
+   * thank-you page? On Shopify's extensibility checkout, ad pixels run
+   * inside a sandboxed Web Pixels iframe that no MAIN-world audit can
+   * see: the page's own DOM, globals and resource log carry no trace
+   * of them. A "NOT FOUND" verdict there is therefore not a finding —
+   * it is a limit of the audit — and every consumer must treat it as
+   * such (popup suppresses the missing list, healthScore skips the
+   * silent rule, the walk matrix excludes the page).
+   *
+   * Signals, in order of strength: the audited page's own URL is a
+   * Shopify checkout URL (/checkouts/… or checkout.shopify.com), plus
+   * Shopify evidence — the profiler matched Shopify, the Shopify
+   * storefront global is present, or Web Pixels manager URLs are in
+   * the page. The URL alone is never enough (a non-Shopify site can
+   * have a /checkouts/ path), and Web Pixels loading is supporting
+   * evidence, not a requirement (its loader may itself be out of
+   * reach of the resource log).
+   */
+  var CHECKOUT_SANDBOX_NOTE = 'This is a Shopify checkout page. On Shopify\u2019s extensibility checkout, ad pixels run inside a sandboxed Web Pixels iframe that no browser-side audit can see — so \u201cnot found\u201d here does not mean \u201cnot installed\u201d. Check the pixels in Shopify Admin \u2192 Settings \u2192 Customer events (Web Pixels), or in each platform\u2019s own test tools (Meta Test Events, GA4 DebugView).';
+
+  function checkoutSandbox(audit, stackMatches) {
+    audit = audit || {};
+    var pageUrl = String(audit.url || '');
+    var urls = allUrls(audit);
+    var checkoutUrlSeen = pageUrl.indexOf('/checkouts/') >= 0 ||
+      pageUrl.indexOf('checkout.shopify.com') >= 0 ||
+      urls.some(function (u) {
+        var s = String(u);
+        return s.indexOf('/checkouts/') >= 0 || s.indexOf('checkout.shopify.com') >= 0;
+      });
+    var webPixels = urls.some(function (u) {
+      var s = String(u);
+      return s.indexOf('web-pixels-manager') >= 0 || s.indexOf('shopify.web.pixels') >= 0 ||
+        s.indexOf('web-pixels') >= 0;
+    });
+    var matched = safeArr(stackMatches).some(function (m) {
+      return m && (m.id === 'shopify' || m.sigId === 'shopify');
+    });
+    var globalHit = !!((audit.stackCtx && safeArr(audit.stackCtx.globalsPresent)
+      .indexOf('Shopify') >= 0));
+    var isShopify = matched || globalHit || webPixels;
+    var signals = [];
+    if (checkoutUrlSeen) signals.push('A Shopify checkout URL was seen.');
+    if (webPixels) signals.push('Web Pixels manager is loading — the extensibility-era tracking surface.');
+    if (globalHit) signals.push('The Shopify storefront object is present in the page.');
+    var sandbox = isShopify && checkoutUrlSeen;
+    return {
+      sandbox: sandbox,
+      isShopify: isShopify,
+      isCheckoutPage: checkoutUrlSeen,
+      webPixels: webPixels,
+      signals: signals,
+      note: sandbox ? CHECKOUT_SANDBOX_NOTE : ''
+    };
+  }
+
   function shopifyCheck(audit, stackMatches) {
     audit = audit || {};
     var matched = safeArr(stackMatches).some(function (m) {
@@ -764,11 +885,15 @@
     var era = 'unknown';
     if (webPixels) era = 'extensibility';
     else if (legacySeen) era = 'legacy';
+    var sb = checkoutSandbox(audit, stackMatches);
     return {
       isShopify: isShopify,
       signals: signals,
       checkoutEra: isShopify ? era : 'unknown',
-      note: isShopify ? SHOPIFY_DEADLINE_NOTE : ''
+      note: isShopify ? SHOPIFY_DEADLINE_NOTE : '',
+      checkoutSandbox: sb.sandbox,
+      sandboxNote: sb.note,
+      sandboxSignals: sb.signals
     };
   }
 
@@ -1250,6 +1375,7 @@
 
   var api = {
     validatePayloads: validatePayloads,
+    purchaseEventsObserved: purchaseEventsObserved,
     decodeConsent: decodeConsent,
     dedupReadiness: dedupReadiness,
     healthScore: healthScore,
@@ -1262,6 +1388,7 @@
     consentTestDiff: consentTestDiff,
     duplicateExplainers: duplicateExplainers,
     shopifyCheck: shopifyCheck,
+    checkoutSandbox: checkoutSandbox,
     signalLossRisk: signalLossRisk,
     tagGateway: tagGateway,
     piiScan: piiScan,

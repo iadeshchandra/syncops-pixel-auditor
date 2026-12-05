@@ -1,5 +1,5 @@
 /*
- * SyncOps Pixel Auditor — v3 Wave 2 engine checks (node, no dependencies).
+ * Pixel Lens by SyncOps — v3 Wave 2 engine checks (node, no dependencies).
  *
  * Covers Phase B1: the quality.js Wave 2 exports (idConsistency,
  * consentTestDiff, duplicateExplainers, shopifyCheck, signalLossRisk,

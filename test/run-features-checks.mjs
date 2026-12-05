@@ -1,5 +1,5 @@
 /*
- * SyncOps Pixel Auditor — v3.2 entitlement-reader checks (node, no
+ * Pixel Lens by SyncOps — v3.2 entitlement-reader checks (node, no
  * dependencies).
  *
  * Covers features.js (MONETIZATION-SYSTEM-DESIGN-2026-12-05.md,
@@ -20,7 +20,7 @@
  *   - wiring: popup.html / panel.html load features.js before the main
  *     scripts, the three scaffold guards sit at real call sites, and
  *     no shipped UI calls the test-only hooks;
- *   - manifest version is 3.2.0;
+ *   - manifest version is 3.3.0;
  *   - features.js itself is pure: no network, no storage, no chrome.
  *
  * The pre-existing suites are the regression lines and run separately.
@@ -166,7 +166,7 @@ check('no shipped UI calls the test-only hooks',
 /* ---------- 6. manifest + purity ---------- */
 section('manifest + features.js purity');
 const manifest = JSON.parse(readFileSync(join(root, 'manifest.json'), 'utf8'));
-check('manifest version is 3.2.0', manifest.version === '3.2.0', manifest.version);
+check('manifest version is 3.3.0', manifest.version === '3.3.0', manifest.version);
 check('features.js makes no network calls and uses no storage or chrome APIs',
   !/fetch\s*\(|XMLHttpRequest|WebSocket|sendBeacon|EventSource|chrome\.|localStorage|sessionStorage/.test(featuresSrc));
 

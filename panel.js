@@ -1,5 +1,5 @@
 /*
- * SyncOps Pixel Auditor — side panel logic (v3).
+ * Pixel Lens by SyncOps — side panel logic (v3).
  *
  * The panel is the full workspace: same audit as the popup (inject
  * signatures.js + stack-data.js + detector.js into the active tab's MAIN
@@ -418,7 +418,7 @@ function exportHistory() {
     var url = URL.createObjectURL(blob);
     var a = document.createElement('a');
     a.href = url;
-    a.download = 'pixel-auditor-history-' + new Date().toISOString().slice(0, 10) + '.json';
+    a.download = 'pixel-lens-history-' + new Date().toISOString().slice(0, 10) + '.json';
     document.body.appendChild(a);
     a.click();
     document.body.removeChild(a);
@@ -535,7 +535,7 @@ function runPanelAudit() {
 function saveLastAudit(result) {
   if (!chrome.storage || !chrome.storage.local) return;
   var obj = {};
-  obj[LAST_AUDIT_KEY] = result;
+  obj[LAST_AUDIT_KEY] = storedAuditCopy(result);
   chrome.storage.local.set(obj, function () {
     void chrome.runtime.lastError;
     $('panelLastBtn').hidden = false;
@@ -568,7 +568,7 @@ function computeQuality(result) {
   return { issues: issues, consent: consent, dedup: dedup, score: score };
 }
 
-function renderSummary(result, bundle) {
+function renderSummary(result, bundle, isSandbox) {
   var card = $('panelSummary');
   card.textContent = '';
   card.appendChild(el('div', 'summary-host', result.host || result.url || 'unknown host'));
@@ -582,13 +582,21 @@ function renderSummary(result, bundle) {
   var blockedCoreS = (result.channels || []).filter(function (c) {
     return blockedInfoS.byId[c.id || c.key];
   }).length;
-  if (result.coverage) {
+  if (isSandbox) {
+    /* Same honesty rule as the popup: a checkout sandbox page must
+     * never print "0 of 7 core channels found" as if it were a
+     * finding — no browser audit can see Web Pixels pixels. */
     meta.appendChild(el('span', null,
-      (result.coverage.found - blockedCoreS) + ' of ' + result.coverage.total + ' core channels found'));
-  }
-  if (result.tagCoverage) {
-    meta.appendChild(el('span', null,
-      (result.tagCoverage.found - blockedInfoS.count) + ' of ' + result.tagCoverage.total + ' known tags overall'));
+      'Shopify checkout sandbox — ad pixels run in a Web Pixels iframe this audit cannot see, so channel counts are not meaningful.'));
+  } else {
+    if (result.coverage) {
+      meta.appendChild(el('span', null,
+        (result.coverage.found - blockedCoreS) + ' of ' + result.coverage.total + ' core channels found'));
+    }
+    if (result.tagCoverage) {
+      meta.appendChild(el('span', null,
+        (result.tagCoverage.found - blockedInfoS.count) + ' of ' + result.tagCoverage.total + ' known tags overall'));
+    }
   }
   if (blockedInfoS.count > 0) {
     meta.appendChild(el('span', null,
@@ -798,7 +806,23 @@ function renderStack(result, detections) {
 function renderPayload(result, bundle) {
   var list = $('panelPayload');
   list.textContent = '';
-  $('panelPayloadEmpty').hidden = bundle.issues.length > 0;
+  /* Same earned-line rule as the popup: "look complete" only when at
+   * least one purchase/checkout event was observed and no issue was
+   * raised; zero observed purchases means "nothing to validate yet". */
+  var observed = 0;
+  if (Q && typeof Q.purchaseEventsObserved === 'function') {
+    observed = qCall(function () { return Q.purchaseEventsObserved(result); }) || 0;
+  }
+  var emptyEl = $('panelPayloadEmpty');
+  if (bundle.issues.length > 0) {
+    emptyEl.hidden = true;
+  } else if (observed > 0) {
+    emptyEl.hidden = false;
+    emptyEl.textContent = 'Purchase and checkout payloads look complete on this page.';
+  } else {
+    emptyEl.hidden = false;
+    emptyEl.textContent = 'No purchase or checkout event was observed on this page — nothing to validate yet. Audit the thank-you page after a test order.';
+  }
   bundle.issues.forEach(function (issue) {
     var sev = String(issue.severity || 'low').toLowerCase();
     if (sev === 'error') sev = 'high';
@@ -819,6 +843,7 @@ function renderPayload(result, bundle) {
 function consentLabel(v) {
   if (v === true || v === 'granted') return ['granted', 'granted'];
   if (v === false || v === 'denied') return ['denied', 'denied'];
+  if (v === 'not required') return ['not required', 'unseen'];
   return ['not seen', 'unseen'];
 }
 
@@ -940,6 +965,15 @@ function renderShopify(result, detections) {
   if (!s || !s.isShopify) { sec.hidden = true; return; }
   sec.hidden = false;
   var card = el('div', 'signal-card');
+  if (s.checkoutSandbox) {
+    /* The Web Pixels explainer replaces the "not found" verdict on
+     * this page (the missing list is suppressed in render()). */
+    var srow = el('div', 'state-row');
+    srow.appendChild(el('span', 'state-name', 'Checkout sandbox'));
+    srow.appendChild(el('span', 'state-val unseen', 'pixels not observable here'));
+    card.appendChild(srow);
+    if (s.sandboxNote) card.appendChild(el('p', 'q-note', String(s.sandboxNote)));
+  }
   if (s.checkoutEra) {
     var row = el('div', 'state-row');
     row.appendChild(el('span', 'state-name', 'Checkout era'));
@@ -1140,7 +1174,14 @@ function render(result) {
   var bundle = computeQuality(result) ||
     { issues: [], consent: null, dedup: [], score: null };
 
-  renderSummary(result, bundle);
+  var detections = getStackDetections(result);
+  var shopifyInfo = null;
+  if (Q && typeof Q.shopifyCheck === 'function') {
+    shopifyInfo = qCall(function () { return Q.shopifyCheck(result, detections || []); });
+  }
+  var isSandbox = !!(shopifyInfo && shopifyInfo.checkoutSandbox);
+
+  renderSummary(result, bundle, isSandbox);
 
   var blockedInfo = computeBlocked(result);
 
@@ -1148,6 +1189,8 @@ function render(result) {
   var missingList = $('panelMissingList');
   foundList.textContent = '';
   missingList.textContent = '';
+  $('panelMissingTitle').hidden = isSandbox;
+  missingList.hidden = isSandbox;
   (result.channels || []).forEach(function (channel) {
     var bEntry = blockedInfo.byId[channel.id || channel.key] || null;
     var effFound = channel.found && !bEntry;
@@ -1179,7 +1222,6 @@ function render(result) {
 
   renderBlocked(result, blockedInfo);
 
-  var detections = getStackDetections(result);
   renderStack(result, detections);
   renderPayload(result, bundle);
   renderConsent(result, bundle);

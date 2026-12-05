@@ -1,4 +1,4 @@
-# Submission checklist — SyncOps Pixel Auditor (Chrome Web Store)
+# Submission checklist — Pixel Lens (Chrome Web Store)
 
 The final gate list, in the order the owner meets each item at submission.
 Statuses: **ready** (text/asset exists in this pack or the package) ·
@@ -31,7 +31,7 @@ and `store/PRIVACY-POLICY-REQUIRED-TEXT.md` (policy + Limited Use text).
 
 | # | Item | Status |
 |---|---|---|
-| 2.1 | Privacy policy page updated to the v3.x text (PRIVACY-POLICY-REQUIRED-TEXT §1) at https://syncopsstudio.web.app/privacy/pixel-auditor | ⏳ pending-site |
+| 2.1 | Privacy policy page updated to the v3.x text (PRIVACY-POLICY-REQUIRED-TEXT §1) at https://syncopsstudio.web.app/privacy/pixel-lens | ⏳ pending-site |
 | 2.2 | Verbatim Limited Use statement hosted on the studio site (PRIVACY-POLICY-REQUIRED-TEXT §3 — the sentence must not be edited) | ⏳ pending-site |
 | 2.3 | Support/contact route reachable from https://syncopsstudio.web.app (the listing's support line points there) | ⏳ pending-site (verify at hosting time) |
 
@@ -39,7 +39,7 @@ and `store/PRIVACY-POLICY-REQUIRED-TEXT.md` (policy + Limited Use text).
 
 | # | Dashboard field | Source | Status |
 |---|---|---|---|
-| 3.1 | Title — "Pixel Checker & Tag Auditor — SyncOps Pixel Auditor: Events & Consent" (69/75 chars) | §1 | ✅ ready |
+| 3.1 | Title — "Pixel Lens — Tag & Tracking Auditor" (35/75 chars) | §1 | ✅ ready |
 | 3.2 | Summary (131/132 chars) | §2 | ✅ ready |
 | 3.3 | Detailed description (single-purpose framing, anti-spam verified) | §3 + verification note | ✅ ready |
 | 3.4 | Category — Developer Tools | §4 | ✅ ready |
@@ -60,7 +60,7 @@ and `store/PRIVACY-POLICY-REQUIRED-TEXT.md` (policy + Limited Use text).
 
 | # | Dashboard field | Source | Status |
 |---|---|---|---|
-| 4.1 | Privacy policy URL — https://syncopsstudio.web.app/privacy/pixel-auditor | STORE-LISTING §7 | ⏳ pending-site (URL exists; v3.x text = item 2.1) |
+| 4.1 | Privacy policy URL — https://syncopsstudio.web.app/privacy/pixel-lens | STORE-LISTING §7 | ⏳ pending-site (URL exists; v3.x text = item 2.1) |
 | 4.2 | Single-purpose statement (891/1,000 chars, exact text) | §5 | ✅ ready |
 | 4.3 | Data type declaration — Website content: Yes (read locally) | §7 table | ✅ ready (owner ticks it) |
 | 4.4 | Data type declaration — Web history: Yes (audited page URL, local only) | §7 table | ✅ ready |

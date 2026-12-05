@@ -1,5 +1,5 @@
 /*
- * SyncOps Pixel Auditor — background service worker (v3).
+ * Pixel Lens by SyncOps — background service worker (v3).
  *
  * Two jobs, both user-initiated:
  *   1. A right-click menu entry, "Audit this page with SyncOps Pixel
@@ -29,7 +29,7 @@ try {
         try {
           chrome.contextMenus.create({
             id: 'pa-audit-page',
-            title: 'Audit this page with SyncOps Pixel Auditor',
+            title: 'Audit this page with Pixel Lens by SyncOps',
             contexts: ['page']
           }, function () { void chrome.runtime.lastError; });
         } catch (e) { /* contextMenus unavailable */ }

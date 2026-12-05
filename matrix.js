@@ -1,5 +1,5 @@
 /*
- * SyncOps Pixel Auditor — funnel-walk coverage matrix (v2).
+ * Pixel Lens by SyncOps — funnel-walk coverage matrix (v2).
  *
  * Pure functions, shared by popup.js (rendering + copied report) and by
  * test/run-checks.mjs (exact-output checks). No DOM, no chrome APIs.
@@ -7,7 +7,14 @@
  * Input: walk pages as stored by walk-bridge.js —
  *   [{ url, host, auditedAt,
  *      platforms: [{ id, name, category, eventCapable, ids: [], events: [] }],
- *      gtm: [containerIds], unidentified: [hosts] }]
+ *      gtm: [containerIds], unidentified: [hosts],
+ *      checkoutSandbox: true on Shopify checkout pages }]
+ *
+ * A page flagged checkoutSandbox is a Shopify Web Pixels sandbox: its
+ * pixels run in an iframe no browser audit can see. It is listed
+ * among the walked pages (flagged) but contributes nothing to the
+ * matrix — it is excluded, never counted as a page where tags are
+ * missing. matrix.sandboxPageCount reports how many were excluded.
  *
  * Output matrix: one row per EVENT-CAPABLE platform found on any page of the
  * walk (a platform that can report funnel events — a consent banner or a
@@ -36,8 +43,24 @@
     var rowsById = {};
     var alsoFoundById = {};
     var pageSummaries = [];
+    var sandboxPages = 0;
 
     pages.forEach(function (page) {
+      if (page.checkoutSandbox) {
+        /* Shopify Web Pixels sandbox: pixels unobservable, not
+         * missing. The page stays in the list, flagged, but feeds
+         * nothing into rows / alsoFound / pagesFound. */
+        sandboxPages++;
+        pageSummaries.push({
+          url: page.url,
+          auditedAt: page.auditedAt || '',
+          platformsFound: [],
+          gtm: page.gtm || [],
+          unidentified: page.unidentified || [],
+          checkoutSandbox: true
+        });
+        return;
+      }
       var foundNames = [];
       (page.platforms || []).forEach(function (p) {
         if (!p || !p.id) return;
@@ -84,7 +107,8 @@
       rows: toRows(rowsById),
       alsoFound: toRows(alsoFoundById),
       pages: pageSummaries,
-      pageCount: pages.length
+      pageCount: pages.length,
+      sandboxPageCount: sandboxPages
     };
   }
 
@@ -124,6 +148,11 @@
     });
     if (matrix.rows.length === 0) {
       lines.push('(No event-capable platform was found on any visited page.)');
+    }
+    if (matrix.sandboxPageCount > 0) {
+      lines.push(matrix.sandboxPageCount +
+        (matrix.sandboxPageCount === 1 ? ' checkout page was' : ' checkout pages were') +
+        ' Shopify Web Pixels sandboxes — pixels there run in an iframe no browser audit can see, so they are excluded from the matrix, not counted as missing.');
     }
     lines.push('Events are those observed during the walk; steps not visited are not audited.');
     return lines.join('\n');

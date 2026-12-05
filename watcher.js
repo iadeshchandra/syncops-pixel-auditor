@@ -1,5 +1,5 @@
 /*
- * SyncOps Pixel Auditor — live event watcher (v3, MAIN world).
+ * Pixel Lens by SyncOps — live event watcher (v3, MAIN world).
  *
  * Injected on demand when the user starts "Watch live events". The audit
  * is a snapshot of page load; most tracking bugs live in the moments

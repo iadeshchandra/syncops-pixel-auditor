@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
   <meta charset="utf-8">
-  <title>SyncOps Pixel Auditor</title>
+  <title>Pixel Lens by SyncOps</title>
   <link rel="stylesheet" href="popup.css">
 </head>
 <body>
@@ -12,7 +12,7 @@
       <polyline points="7,27 17,27 21,15 27,36 31,27 41,27" fill="none" stroke="#34d399" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round"/>
     </svg>
     <div class="brandtext">
-      <h1>SyncOps Pixel Auditor</h1>
+      <h1>Pixel Lens by SyncOps</h1>
       <p class="tagline">See which ad pixels are really on this page</p>
     </div>
     <button id="themeToggle" class="theme-toggle" type="button" aria-label="Toggle dark mode" title="Switch to dark mode">☾</button>
@@ -31,12 +31,17 @@
       <h2 class="group-title found-title">Found</h2>
       <div id="foundList" class="rows"></div>
 
-      <h2 class="group-title missing-title">Not found</h2>
+      <h2 id="missingTitle" class="group-title missing-title">Not found</h2>
       <div id="missingList" class="rows"></div>
 
       <div id="blockedSection" hidden>
         <h2 class="group-title blocked-title">Present but not running</h2>
         <div id="blockedList" class="rows"></div>
+      </div>
+
+      <div id="shopifySection" hidden>
+        <h2 class="group-title">Shopify checkout</h2>
+        <div id="shopifyBox" class="rows"></div>
       </div>
 
       <div id="gtmRow" class="gtm-row"></div>

@@ -1,5 +1,5 @@
 /*
- * SyncOps Pixel Auditor — automated checks (node, no dependencies).
+ * Pixel Lens by SyncOps — automated checks (node, no dependencies).
  *
  * Level of verification achieved here:
  *   1. manifest.json validity: parses, MV3 fields, minimal base permissions
@@ -44,8 +44,8 @@ function section(t) { console.log('\n' + t); }
 section('manifest.json');
 const manifest = JSON.parse(readFileSync(join(root, 'manifest.json'), 'utf8'));
 check('manifest_version is 3', manifest.manifest_version === 3);
-check('name is "SyncOps Pixel Auditor"', manifest.name === 'SyncOps Pixel Auditor');
-check('version is 3.2.0', manifest.version === '3.2.0');
+check('name is "Pixel Lens"', manifest.name === 'Pixel Lens');
+check('version is 3.3.0', manifest.version === '3.3.0');
 check('description ≤ 132 chars (store limit)',
   typeof manifest.description === 'string' && manifest.description.length <= 132,
   'length = ' + (manifest.description || '').length);
@@ -264,6 +264,50 @@ check('text matrix Meta row is exact',
   JSON.stringify(tableLines[1]));
 check('empty walk -> no rows, honest placeholder line',
   M.formatMatrixText(M.buildMatrix([])).includes('No event-capable platform was found'));
+
+section('matrix.js — Shopify checkout sandbox pages are excluded, not counted missing');
+const sandboxWalk = [
+  {
+    url: 'https://shop.example/', host: 'shop.example', auditedAt: '2026-12-02T00:00:00.000Z',
+    gtm: [], unidentified: [],
+    platforms: [
+      { id: 'meta', name: 'Meta', category: 'Ad platform', eventCapable: true, ids: ['111'], events: ['PageView'] }
+    ]
+  },
+  {
+    url: 'https://shop.example/checkouts/abc123/thank_you', host: 'shop.example',
+    auditedAt: '2026-12-02T00:01:00.000Z', gtm: [], unidentified: [],
+    checkoutSandbox: true, platforms: []
+  }
+];
+const sbMatrix = M.buildMatrix(sandboxWalk);
+check('sandbox page creates no rows and does not count as a page where Meta is missing',
+  sbMatrix.rows.length === 1 && sbMatrix.rows[0].id === 'meta' &&
+  sbMatrix.rows[0].pagesFound === 1,
+  JSON.stringify(sbMatrix.rows));
+check('sandboxPageCount is 1 and pageCount still counts the visited page',
+  sbMatrix.sandboxPageCount === 1 && sbMatrix.pageCount === 2,
+  'sandbox=' + sbMatrix.sandboxPageCount + ' pages=' + sbMatrix.pageCount);
+check('the sandbox page stays in the page list, flagged',
+  sbMatrix.pages[1].checkoutSandbox === true &&
+  sbMatrix.pages[1].platformsFound.length === 0,
+  JSON.stringify(sbMatrix.pages[1]));
+check('text matrix names the exclusion (never "missing")',
+  M.formatMatrixText(sbMatrix).includes('Web Pixels sandboxes') &&
+  M.formatMatrixText(sbMatrix).includes('excluded from the matrix'),
+  M.formatMatrixText(sbMatrix));
+check('a walk of ONLY a sandbox page has no rows and says so',
+  (() => {
+    const m = M.buildMatrix([sandboxWalk[1]]);
+    return m.rows.length === 0 && m.sandboxPageCount === 1 &&
+      M.formatMatrixText(m).includes('Web Pixels sandboxes');
+  })());
+check('an ordinary checkout URL without the flag still feeds the matrix',
+  M.buildMatrix(walkPages).sandboxPageCount === 0);
+const bridgeJs = readFileSync(join(root, 'walk-bridge.js'), 'utf8');
+check('walk-bridge.js flags checkout sandbox pages in the stored record',
+  bridgeJs.includes('checkoutSandbox') && bridgeJs.includes('isCheckoutSandbox') &&
+  bridgeJs.includes('/checkouts/'));
 
 /* ---------- 5. detector against fixtures (vm + DOM stub) ---------- */
 

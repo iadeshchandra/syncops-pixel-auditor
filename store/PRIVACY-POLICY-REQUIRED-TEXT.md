@@ -1,7 +1,7 @@
 # Privacy policy — required text for the live page (v3.x)
 
 **Purpose of this file.** The live policy page at
-https://syncopsstudio.web.app/privacy/pixel-auditor was written for v2. The
+https://syncopsstudio.web.app/privacy/pixel-lens was written for v2. The
 audit (`AUDIT-V3.1-2026-12-04.md` §3.1) found that v3.x added data
 behaviours the policy must describe before store submission: local audit
 history, the live event watcher, the side panel, re-check reminders,
@@ -23,11 +23,11 @@ permissions and are a removal risk.
 
 ## §1. The policy page text (paste-ready)
 
-> # Privacy Policy — SyncOps Pixel Auditor
+> # Privacy Policy — Pixel Lens by SyncOps
 >
 > Last updated: [date of publication]
 >
-> SyncOps Pixel Auditor is a Chrome extension built by SyncOps Studio. It
+> Pixel Lens by SyncOps is a Chrome extension built by SyncOps Studio. It
 > audits the tracking tags on a web page at the user's request. This policy
 > explains exactly what the extension reads, what it stores, and what it
 > never does.
@@ -156,6 +156,6 @@ Notes for the hosting step:
 - The block heading ("Limited Use disclosure") is ours and may be styled
   to the page; the sentence may not.
 - The dashboard's privacy-policy URL field points at
-  https://syncopsstudio.web.app/privacy/pixel-auditor — hosting the
+  https://syncopsstudio.web.app/privacy/pixel-lens — hosting the
   statement on that same page keeps the policy and the statement in one
   place a reviewer can verify in one visit.

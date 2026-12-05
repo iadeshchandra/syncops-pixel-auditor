@@ -1,4 +1,4 @@
-# SyncOps Pixel Auditor — Full Architecture (v2.0.0)
+# Pixel Lens by SyncOps — Full Architecture (v2.0.0)
 
 Verified against the shipped code, 4 Dec 2026. Automated checks: 128/128.
 

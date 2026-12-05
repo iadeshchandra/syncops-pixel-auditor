@@ -2,7 +2,7 @@
  * SyncOps Stack Profiler — fingerprint matcher (prototype, v3 exploration).
  *
  * The profiler half of the combined extension: given ONE collected signal
- * bundle from a page (the same bundle the pixel auditor already collects),
+ * bundle from a page (the same bundle the extension already collects),
  * decide which technologies from a fingerprint dataset are present, with
  * what confidence, and on what evidence. Schema: see SCHEMA.md in this
  * folder. The shape follows the Wappalyzer/webappanalyzer standard (per-

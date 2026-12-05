@@ -24,17 +24,44 @@
     "store_status": "pre-store",
     "store_url": null,
     "store_url_note": "Null until the Chrome Web Store listing is public. Set together with store_status: 'live' in the same console save — the flip is data-only (content pack v2 §2.2).",
-    "current_version": "2.0.0",
-    "zip_url": null,
+    "current_version": "3.2.0",
+    "zip_url": "https://github.com/iadeshchandra/syncops-pixel-auditor/releases/download/v3.2.0/syncops-pixel-auditor-v3.2.0.zip",
     "zip_url_note": "Filled with the VERIFIED GitHub Release v2.0.0 asset URL at integration time — verify the exact live asset URL and filename against the live Release (repo iadeshchandra/syncops-pixel-auditor, tag v2.0.0) and use it verbatim. Never guess or construct this URL. Do not ship the download button before the Release asset is verified live (content pack v2 §3.2). The site button either links this Release asset directly (preferred) or mirrors the identical bytes with a matching SHA-256 (§3.1).",
-    "github_repo_url": null,
+    "github_repo_url": "https://github.com/iadeshchandra/syncops-pixel-auditor",
     "github_repo_url_note": "Filled when the repo is live and its public URL has been verified at integration time. Expected: https://github.com/iadeshchandra/syncops-pixel-auditor — marked verify-at-integration, never constructed (content pack v2 §11 Block V2-16, §3.2). Blocks only the 'Read the code yourself' GitHub link on the page.",
     "download_label": "Download the extension (.zip)",
     "store_chip_text": "Store listing in preparation",
     "changelog": [
       {
+        "version": "3.2.0",
+        "date": "2026-12-05",
+        "title": "Monetization Scaffold (dormant)",
+        "notes": "Internal groundwork only: the extension now carries a feature-ID registry and an entitlement reader whose plans, prices and rules live entirely in the studio console — nothing is hardcoded, nothing about behaviour, pricing or the interface changes, and every feature remains free for everyone."
+      },
+      {
+        "version": "3.1.1",
+        "date": "2026-12-04",
+        "title": "Privacy & Fairness Fixes",
+        "notes": "Saved history and reports now strip event parameter values before storage (names and shapes only). Health score fairness: no Consent Mode deduction on pages without Google tags, and a tag proven blocked can no longer be scored as fired-while-denied. Store listing and privacy package rebuilt for submission."
+      },
+      {
+        "version": "3.1.0",
+        "date": "2026-12-04",
+        "notes": "Blocked-state detection (present but not running) + studio credit pack."
+      },
+      {
+        "version": "3.0.0",
+        "date": "2026-12-04",
+        "notes": "The Complete Extension: tech-stack profiler (261 technologies) + side panel workspace, live event watcher, cross-page ID consistency, reject-all consent test, duplicate explainer, Shopify checkout-era check, Tag Gateway + Enhanced Conversions detection, PII privacy scan, JSON-LD sanity, dataLayer timeline, fix-steps library, journey templates, re-check reminders, validator links, dark mode, history import/export."
+      },
+      {
+        "version": "2.1.0",
+        "date": "2026-12-04",
+        "notes": "Wave 1 Quality & Proof: payload validator, Consent Mode v2 decoder, health score with published rubric, local history + before/after diff, white-label client report, CSV/JSON export, dedup readiness, can't-see checklist."
+      },
+      {
         "version": "2.0.0",
-        "date": null,
+        "date": "2026-12-04",
         "notes": "First public release. 33-signature audit across six families with three-signal detection (page globals, loader scripts, page resource log), exact pixel and container IDs, duplicate and multiple-ID warnings, standard events observed, unidentified third-party scripts listed by hostname, and the funnel walk with its platforms × funnel-events coverage matrix. Browser-side only — cannot see server-side Conversions API, and says so on its face."
       }
     ],

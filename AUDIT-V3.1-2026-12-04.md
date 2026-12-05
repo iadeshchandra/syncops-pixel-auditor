@@ -1,5 +1,7 @@
 # Full Audit — SyncOps Pixel Auditor v3.1.0
 
+> **Rename note (5 Dec 2026):** the extension audited here as "SyncOps Pixel Auditor" was renamed **Pixel Lens** in v3.3.0 (owner pick — two other "Pixel Auditor" extensions already exist on the Chrome Web Store). This document is kept as written; "Pixel Auditor" below means the same extension under its former name.
+
 Date: 4 Dec 2026 · Method: read-only code + claims audit of every shipped file,
 all five test suites run and recorded. No code was changed by this audit.
 

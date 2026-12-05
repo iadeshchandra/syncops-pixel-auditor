@@ -1,5 +1,5 @@
 /*
- * SyncOps Pixel Auditor — client report page (v2.1).
+ * Pixel Lens by SyncOps — client report page (v2.1).
  *
  * Renders one audit as a clean, printable, white-labelled report.
  * Data sources (chrome.storage.local, this device only):
@@ -88,10 +88,15 @@ function renderMeta(audit) {
   $('metaUrl').textContent = audit.url || '';
   $('metaDate').textContent = audit.auditedAt
     ? new Date(audit.auditedAt).toLocaleString() : '—';
-  var cov = audit.coverage
-    ? audit.coverage.found + ' of ' + audit.coverage.total + ' core channels found'
-    : '—';
-  if (audit.tagCoverage) {
+  var shopify = (Q && typeof Q.shopifyCheck === 'function')
+    ? qCall(function () { return Q.shopifyCheck(audit, []); }) : null;
+  var isSandbox = !!(shopify && shopify.checkoutSandbox);
+  var cov = isSandbox
+    ? 'Shopify checkout sandbox — ad pixels run in a Web Pixels iframe this audit cannot see, so channel counts are not meaningful here.'
+    : (audit.coverage
+      ? audit.coverage.found + ' of ' + audit.coverage.total + ' core channels found'
+      : '—');
+  if (!isSandbox && audit.tagCoverage) {
     cov += ' · ' + audit.tagCoverage.found + ' of ' + audit.tagCoverage.total + ' known tags overall';
   }
   $('metaCoverage').textContent = cov;
@@ -158,9 +163,15 @@ function renderTags(audit) {
     body.appendChild(tr);
   }
   var missing = (audit.channels || []).filter(function (c) { return !c.found; });
-  $('notFoundLine').textContent = missing.length > 0
-    ? 'Core channels not found: ' + missing.map(function (c) { return c.name; }).join(', ') + '.'
-    : '';
+  var repShopify = (Q && typeof Q.shopifyCheck === 'function')
+    ? qCall(function () { return Q.shopifyCheck(audit, []); }) : null;
+  var repSandbox = !!(repShopify && repShopify.checkoutSandbox);
+  $('notFoundLine').textContent = repSandbox
+    ? (repShopify.sandboxNote ||
+      'Shopify checkout sandbox — pixels run in a Web Pixels iframe this audit cannot see, so "not found" does not apply on this page.')
+    : (missing.length > 0
+      ? 'Core channels not found: ' + missing.map(function (c) { return c.name; }).join(', ') + '.'
+      : '');
   $('gtmLine').textContent = audit.gtm
     ? 'Google Tag Manager: ' +
       (audit.gtm.containers && audit.gtm.containers.length > 0
@@ -228,7 +239,23 @@ function renderEvents(audit) {
 function renderPayload(audit, issues) {
   var list = $('payloadList');
   list.textContent = '';
-  $('payloadEmpty').hidden = issues.length > 0;
+  /* Same earned-line rule as popup/panel: "look complete" only when at
+   * least one purchase/checkout event was observed and no issue was
+   * raised; zero observed purchases means "nothing to validate yet". */
+  var observed = 0;
+  if (Q && typeof Q.purchaseEventsObserved === 'function') {
+    observed = qCall(function () { return Q.purchaseEventsObserved(audit); }) || 0;
+  }
+  var emptyEl = $('payloadEmpty');
+  if (issues.length > 0) {
+    emptyEl.hidden = true;
+  } else if (observed > 0) {
+    emptyEl.hidden = false;
+    emptyEl.textContent = 'Purchase and checkout payloads look complete on this page.';
+  } else {
+    emptyEl.hidden = false;
+    emptyEl.textContent = 'No purchase or checkout event was observed on this page — nothing to validate yet. Audit the thank-you page after a test order.';
+  }
   issues.forEach(function (issue) {
     var li = el('li');
     var sev = String(issue.severity || 'low').toLowerCase();
@@ -261,6 +288,7 @@ function renderPayload(audit, issues) {
 function consentLabel(v) {
   if (v === true || v === 'granted') return 'granted';
   if (v === false || v === 'denied') return 'denied';
+  if (v === 'not required') return 'not required';
   return 'not seen';
 }
 

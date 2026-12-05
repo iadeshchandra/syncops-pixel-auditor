@@ -1,5 +1,5 @@
 /*
- * SyncOps Pixel Auditor — funnel-walk bridge (v2).
+ * Pixel Lens by SyncOps — funnel-walk bridge (v2).
  *
  * Registered as an ISOLATED-world content script for ONE domain, only while
  * a funnel walk is recording (see popup.js). The detector runs in the MAIN
@@ -19,12 +19,33 @@
  * browser closes):
  *   { url, host, auditedAt,
  *     platforms: [{ id, name, category, eventCapable, ids, events }],
- *     gtm: [containerIds], unidentified: [hosts] }
+ *     gtm: [containerIds], unidentified: [hosts],
+ *     checkoutSandbox: true when the page is a Shopify checkout /
+ *     thank-you page (Web Pixels sandbox — pixels unobservable) }
  */
 (function () {
   'use strict';
   if (window.__syncopsWalkBridge) return;
   window.__syncopsWalkBridge = true;
+
+  /* A Shopify checkout / thank-you page is a Web Pixels sandbox: its
+   * pixels run in an iframe no MAIN-world audit can see, so the page
+   * must not feed the walk matrix as a page where tags are "missing".
+   * Detected from the raw result (checkout URL + Shopify evidence)
+   * without the quality engine — this bridge runs in the page and
+   * cannot load it. */
+  function isCheckoutSandbox(result) {
+    var url = String((result && result.url) || location.href);
+    if (url.indexOf('/checkouts/') < 0 && url.indexOf('checkout.shopify.com') < 0) return false;
+    var ctx = (result && result.stackCtx) || {};
+    if ((ctx.globalsPresent || []).indexOf('Shopify') >= 0) return true;
+    var urls = (ctx.srcs || []).concat(ctx.resourceUrls || []);
+    for (var i = 0; i < urls.length; i++) {
+      var u = String(urls[i]);
+      if (u.indexOf('web-pixels') >= 0 || u.indexOf('shopify.web.pixels') >= 0) return true;
+    }
+    return false;
+  }
 
   function compactPage(result) {
     var platforms = (result.tags || []).filter(function (t) { return t.found; }).map(function (t) {
@@ -40,7 +61,8 @@
       auditedAt: result.auditedAt || new Date().toISOString(),
       platforms: platforms,
       gtm: (result.gtm && result.gtm.containers) || [],
-      unidentified: result.unidentified || []
+      unidentified: result.unidentified || [],
+      checkoutSandbox: isCheckoutSandbox(result)
     };
   }
 

@@ -1,5 +1,5 @@
 /*
- * SyncOps Pixel Auditor — page-side detector (v2).
+ * Pixel Lens by SyncOps — page-side detector (v2).
  *
  * Runs in the page's MAIN world — injected with chrome.scripting when the
  * user clicks "Audit this page", or registered as a content script for one
@@ -1062,7 +1062,7 @@
 
   var api = { audit: audit };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
-  global.SyncOpsPixelAuditor = api;
+  global.SyncOpsPixelLens = api;
 
   /* When injected / registered into a real page, run immediately, stash the
    * result for the popup, and post it for the walk bridge (if recording). */

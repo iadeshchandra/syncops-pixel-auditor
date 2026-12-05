@@ -7,7 +7,7 @@
       "48": "icons/icon48.png"
     },
     "default_popup": "popup.html",
-    "default_title": "SyncOps Pixel Auditor"
+    "default_title": "Pixel Lens"
   },
   "background": {
     "service_worker": "background.js"
@@ -21,7 +21,7 @@
     "48": "icons/icon48.png"
   },
   "manifest_version": 3,
-  "name": "SyncOps Pixel Auditor",
+  "name": "Pixel Lens",
   "optional_host_permissions": [
     "http://*/*",
     "https://*/*"
@@ -36,5 +36,5 @@
   "side_panel": {
     "default_path": "panel.html"
   },
-  "version": "3.2.0"
+  "version": "3.3.0"
 }

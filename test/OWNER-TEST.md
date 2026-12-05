@@ -1,4 +1,4 @@
-# SyncOps Pixel Auditor — owner test
+# Pixel Lens by SyncOps — owner test
 
 This is the part of the build only you can do: loading the extension into
 your own Chrome. Everything else is already machine-checked (128 automated
@@ -14,7 +14,7 @@ published.
 2. Turn on **Developer mode** (top-right toggle).
 3. Click **Load unpacked** and select the folder:
    `syncops-pixel-auditor` (the folder that contains `manifest.json`).
-4. The **SyncOps Pixel Auditor** card appears with the green pulse icon —
+4. The **Pixel Lens by SyncOps** card appears with the green pulse icon —
    it should read **version 2.0.0**. Pin it to the toolbar (puzzle-piece
    icon → pin).
 
@@ -27,7 +27,7 @@ touching `file://` pages — the test pages below are local files.)
 ### Step 3 — Test page 1: every channel + a deliberate mistake
 
 Open `test/fixture.html` from the extension folder in Chrome, click the
-**SyncOps Pixel Auditor** toolbar icon, then **Audit this page**.
+**Pixel Lens by SyncOps** toolbar icon, then **Audit this page**.
 
 You should see:
 
@@ -100,7 +100,7 @@ local test files above can't be walked.
 
 ### Step 7 — Walk your own site (3 pages)
 
-1. Click the **SyncOps Pixel Auditor** toolbar icon (any tab).
+1. Click the **Pixel Lens by SyncOps** toolbar icon (any tab).
 2. In the **Funnel walk** box, type `syncopsstudio.web.app` and click
    **Start funnel walk**.
 3. Chrome asks for permission for that domain — **Allow**. (This is the

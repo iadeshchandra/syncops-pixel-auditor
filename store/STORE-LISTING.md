@@ -1,4 +1,4 @@
-# SyncOps Pixel Auditor — Chrome Web Store listing pack (v3.1.1, submission-ready)
+# Pixel Lens — Chrome Web Store listing pack (v3.3.0, submission-ready)
 
 Prepared for the owner's store submission. **Not submitted.** Publishing needs
 the owner's $5 one-time Chrome Web Store developer registration on his own
@@ -19,9 +19,9 @@ swap is part of the v3.1.1 code pack).
 
 ---
 
-## 1. Title (dashboard "Title" field — 69 of 75 characters)
+## 1. Title (dashboard "Title" field — 35 of 75 characters)
 
-> **Pixel Checker & Tag Auditor — SyncOps Pixel Auditor: Events & Consent**
+> **Pixel Lens — Tag & Tracking Auditor**
 
 Keyword-first: it leads with the phrases users type ("pixel checker", "tag
 auditor"), carries the product name, and ends with the two checks that
@@ -39,7 +39,7 @@ carry (see the sync note above).
 
 > See what is really tracking your page — and whether it works.
 >
-> SyncOps Pixel Auditor does one job: it helps you understand a page's
+> Pixel Lens by SyncOps does one job: it helps you understand a page's
 > tracking and the technology behind it. Open any page, click Audit, and it
 > inspects that page in your own browser — which marketing and analytics
 > tags are installed, whether they are actually running, and whether the
@@ -114,7 +114,7 @@ carry (see the sync note above).
 > Audits are saved in your browser, so you can re-audit after a fix and
 > see a before/after diff of exactly what changed. Export to CSV or JSON,
 > or open a client-ready report that carries your own name at the top —
-> with a small "generated with SyncOps Pixel Auditor" credit in the
+> with a small "generated with Pixel Lens by SyncOps" credit in the
 > footer — and save it as a PDF. Optional re-check reminders are checked
 > when you open the extension: a reminder, never monitoring. Every found
 > platform links to that platform's own official test tool.
@@ -169,7 +169,7 @@ carry (see the sync note above).
 >
 > FREE, FROM SYNCOPS STUDIO
 >
-> SyncOps Pixel Auditor is free: no account, and no feature locked behind
+> Pixel Lens by SyncOps is free: no account, and no feature locked behind
 > a payment. It is built by SyncOps Studio, a tracking and analytics
 > practice. If you choose to buy a service from the studio's website,
 > SyncOps Studio — not Google — is the seller.
@@ -186,7 +186,7 @@ carry (see the sync note above).
 
 ## 5. Single-purpose statement (dashboard field — exact text, 891 of 1,000 characters)
 
-> SyncOps Pixel Auditor has one purpose: to help the user understand the
+> Pixel Lens by SyncOps has one purpose: to help the user understand the
 > tracking on a page they are viewing — which marketing and analytics tags
 > are installed, whether those tags are actually running, and whether the
 > events and consent signals they produce are correct. Every feature serves
@@ -225,7 +225,7 @@ package, and the signature/fingerprint definitions are data only.
 
 ## 7. Privacy Practices declarations (dashboard "Privacy practices" tab)
 
-**Privacy policy URL:** https://syncopsstudio.web.app/privacy/pixel-auditor
+**Privacy policy URL:** https://syncopsstudio.web.app/privacy/pixel-lens
 (the page must carry the v3.x text in `store/PRIVACY-POLICY-REQUIRED-TEXT.md`
 before submission — see the submission checklist).
 
@@ -311,7 +311,7 @@ otherwise show.
    runtime grants, removal on stop) is the answer.
 5. Review typically takes a few days.
 
-**Status: listing pack rewritten and ready for v3.1.1; developer
+**Status: listing pack rewritten and ready for v3.3.0; developer
 registration and submission are the owner's steps, deliberately not
 started.**
 

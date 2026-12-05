@@ -1,4 +1,4 @@
-/* SyncOps Pixel Auditor — popup styles.
+/* Pixel Lens by SyncOps — popup styles.
    Brand: emerald accent, slate text, Inter-style system stack,
    JetBrains-Mono-style mono for IDs/labels. Two themes, switched by the
    header toggle and persisted as pa_theme: light is the default :root
@@ -133,6 +133,21 @@ main { padding: 12px 14px 4px; }
 }
 
 .rows { display: flex; flex-direction: column; gap: 6px; }
+
+.signal-card {
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 10px 12px;
+}
+
+.evidence-line {
+  font-family: var(--mono);
+  font-size: 11px;
+  color: var(--muted);
+  word-break: break-all;
+  margin: 4px 0 0;
+}
 
 .row {
   background: var(--panel);

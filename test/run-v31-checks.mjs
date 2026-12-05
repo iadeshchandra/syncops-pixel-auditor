@@ -1,5 +1,5 @@
 /*
- * SyncOps Pixel Auditor — v3.1 engine checks (node, no dependencies).
+ * Pixel Lens by SyncOps — v3.1 engine checks (node, no dependencies).
  *
  * Covers the "present but blocked" third state:
  *   - quality.js blockedTags / blockedSummary (pure, over hand-built

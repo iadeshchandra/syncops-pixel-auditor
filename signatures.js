@@ -1,5 +1,5 @@
 /*
- * SyncOps Pixel Auditor — signature library (v2).
+ * Pixel Lens by SyncOps — signature library (v2).
  *
  * Detection in v2 is data-driven: every tag we know how to recognise is a
  * signature in the table below. A signature is only admitted if it is

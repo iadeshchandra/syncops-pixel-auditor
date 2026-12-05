@@ -1,5 +1,5 @@
 /*
- * SyncOps Pixel Auditor — popup logic (v2).
+ * Pixel Lens by SyncOps — popup logic (v2).
  *
  * Single-page audit: runs ONLY when the user clicks "Audit this page" —
  * chrome.scripting injects signatures.js + detector.js into the active
@@ -22,7 +22,7 @@
 var DEEP_TEST_URL = 'https://syncopsstudio.web.app/services/deep-test';
 var STUDIO_URL = 'https://syncopsstudio.web.app';
 var SERVICES_URL = 'https://syncopsstudio.web.app/services';
-var EXTENSION_PAGE_URL = 'https://syncopsstudio.web.app/extensions/pixel-auditor';
+var EXTENSION_PAGE_URL = 'https://syncopsstudio.web.app/extensions/pixel-lens';
 var CORE_IDS = ['meta', 'google', 'tiktok', 'pinterest', 'snapchat', 'reddit', 'bing'];
 var CATEGORY_ORDER = ['Ad platform', 'Analytics', 'Tag manager', 'Experience & CRM', 'Consent', 'Chat'];
 var WALK_SCRIPT_IDS = ['syncops-walk-detector', 'syncops-walk-bridge'];
@@ -377,24 +377,46 @@ function render(result) {
     return blockedInfo.byId[c.id || c.key];
   }).length;
 
+  /* The stack detections feed the Shopify check (profiler match is one
+   * of its signals), so they are computed up front; renderStackSummary
+   * renders its own section and returns them. */
+  var detections = renderStackSummary(result) || [];
+  var shopifyInfo = null;
+  if (Q && typeof Q.shopifyCheck === 'function') {
+    shopifyInfo = qCall(function () { return Q.shopifyCheck(result, detections); });
+  }
+  var isSandbox = !!(shopifyInfo && shopifyInfo.checkoutSandbox);
+
   var cov = $('coverage');
   cov.textContent = '';
-  cov.appendChild(el('span', 'cov-num',
-    (result.coverage.found - blockedCoreCount) + ' of ' + result.coverage.total));
-  cov.appendChild(document.createTextNode(' channels found on this page'));
-  if (result.tagCoverage) {
-    cov.appendChild(el('span', 'row-ident',
-      ' · ' + (result.tagCoverage.found - blockedInfo.count) + ' of ' + result.tagCoverage.total + ' known tags overall'));
-  }
-  if (blockedInfo.count > 0) {
-    cov.appendChild(el('span', 'row-ident',
-      ' · ' + blockedInfo.count + ' present but not running'));
+  if (isSandbox) {
+    /* A checkout sandbox page shows "0 of 7 channels found" plus a
+     * 100 "Strong" score today — both wrong, because no browser audit
+     * can see Web Pixels pixels. The counts are replaced by the honest
+     * statement, and the missing list below is suppressed. */
+    cov.appendChild(el('span', 'cov-num', 'Shopify checkout sandbox'));
+    cov.appendChild(document.createTextNode(
+      ' — ad pixels here run in a Web Pixels iframe this audit cannot see, so channel counts are not meaningful.'));
+  } else {
+    cov.appendChild(el('span', 'cov-num',
+      (result.coverage.found - blockedCoreCount) + ' of ' + result.coverage.total));
+    cov.appendChild(document.createTextNode(' channels found on this page'));
+    if (result.tagCoverage) {
+      cov.appendChild(el('span', 'row-ident',
+        ' · ' + (result.tagCoverage.found - blockedInfo.count) + ' of ' + result.tagCoverage.total + ' known tags overall'));
+    }
+    if (blockedInfo.count > 0) {
+      cov.appendChild(el('span', 'row-ident',
+        ' · ' + blockedInfo.count + ' present but not running'));
+    }
   }
 
   var foundList = $('foundList');
   var missingList = $('missingList');
   foundList.textContent = '';
   missingList.textContent = '';
+  $('missingTitle').hidden = isSandbox;
+  missingList.hidden = isSandbox;
   result.channels.forEach(function (channel) {
     var bEntry = blockedInfo.byId[channel.id || channel.key] || null;
     var effFound = channel.found && !bEntry;
@@ -415,7 +437,7 @@ function render(result) {
     result.gtm.dataLayerPresent ? ' · dataLayer present' : ' · no dataLayer'));
 
   renderExtraTags(result);
-  renderStackSummary(result);
+  renderShopify(result, shopifyInfo);
   saveLastAudit(result);
 
   var unid = $('unidentifiedSection');
@@ -442,7 +464,7 @@ function channelLine(c) {
 
 function buildReport(result) {
   var lines = [];
-  lines.push('SyncOps Pixel Auditor — audit report');
+  lines.push('Pixel Lens by SyncOps — audit report');
   lines.push('Site: ' + (result.host || result.url || 'unknown'));
   lines.push('Page: ' + (result.url || ''));
   lines.push('Date: ' + new Date(result.auditedAt).toUTCString());
@@ -450,7 +472,12 @@ function buildReport(result) {
   var repBlockedCore = (result.channels || []).filter(function (c) {
     return repBlocked.byId[c.id || c.key];
   }).length;
-  lines.push('Coverage: ' + (result.coverage.found - repBlockedCore) + ' of ' + result.coverage.total + ' core channels found' +
+  var repShopify = (Q && typeof Q.shopifyCheck === 'function')
+    ? qCall(function () { return Q.shopifyCheck(result, []); }) : null;
+  var repSandbox = !!(repShopify && repShopify.checkoutSandbox);
+  lines.push(repSandbox
+    ? 'Coverage: Shopify checkout sandbox — ad pixels run in a Web Pixels iframe this audit cannot see, so channel counts are not meaningful here.'
+    : 'Coverage: ' + (result.coverage.found - repBlockedCore) + ' of ' + result.coverage.total + ' core channels found' +
     (result.tagCoverage ? ' · ' + (result.tagCoverage.found - repBlocked.count) + ' of ' + result.tagCoverage.total + ' known tags overall' : '') +
     (repBlocked.count > 0 ? ' · ' + repBlocked.count + ' present but not running (script on page, tag never ran — likely blocked/consent-held/failed)' : ''));
   lines.push('');
@@ -469,11 +496,21 @@ function buildReport(result) {
         (repBlocked.byId[c.id || c.key].reason || 'script on page, tag never ran'));
     });
   }
-  lines.push('');
-  lines.push('NOT FOUND');
-  result.channels.filter(function (c) { return !c.found; }).forEach(function (c) {
-    lines.push('- ' + c.name + ' (' + c.identifier + ')');
-  });
+  if (repSandbox) {
+    /* No "NOT FOUND" list on a checkout sandbox page: every channel
+     * would list as missing while the pixels may be perfectly installed
+     * inside Web Pixels. The explainer replaces the list. */
+    lines.push('');
+    lines.push('NOT FOUND — NOT APPLICABLE ON THIS PAGE');
+    lines.push(repShopify.sandboxNote ||
+      'Shopify checkout sandbox — pixels run in a Web Pixels iframe this audit cannot see.');
+  } else {
+    lines.push('');
+    lines.push('NOT FOUND');
+    result.channels.filter(function (c) { return !c.found; }).forEach(function (c) {
+      lines.push('- ' + c.name + ' (' + c.identifier + ')');
+    });
+  }
 
   var extras = (result.tags || []).filter(function (t) {
     return t.found && CORE_IDS.indexOf(t.id) < 0 && !repBlocked.byId[t.id];
@@ -744,7 +781,12 @@ function renderWalkReport(walk) {
   $('walkReport').hidden = false;
   $('walkSummary').textContent = 'Walked ' + matrix.pageCount +
     (matrix.pageCount === 1 ? ' page' : ' pages') + ' on ' + walk.host + ' · ' +
-    matrix.rows.length + ' event-capable platforms found.';
+    matrix.rows.length + ' event-capable platforms found.' +
+    (matrix.sandboxPageCount > 0
+      ? ' ' + matrix.sandboxPageCount + ' checkout page' +
+        (matrix.sandboxPageCount === 1 ? '' : 's') +
+        ' excluded as Web Pixels sandbox' + (matrix.sandboxPageCount === 1 ? '' : 'es') + '.'
+      : '');
 
   var wrap = $('matrixWrap');
   wrap.textContent = '';
@@ -801,14 +843,16 @@ function renderWalkReport(walk) {
     var row = el('div', 'walk-page');
     row.appendChild(document.createTextNode(p.url + ' '));
     row.appendChild(el('span', 'wp-found',
-      '— ' + (p.platformsFound.length > 0 ? p.platformsFound.join(', ') : 'no known tags')));
+      p.checkoutSandbox
+        ? '— Shopify checkout sandbox: pixels not observable from the browser'
+        : '— ' + (p.platformsFound.length > 0 ? p.platformsFound.join(', ') : 'no known tags')));
     list.appendChild(row);
   });
 }
 
 function buildWalkReportText(walk, matrix) {
   var lines = [];
-  lines.push('SyncOps Pixel Auditor — funnel walk report');
+  lines.push('Pixel Lens by SyncOps — funnel walk report');
   lines.push('Site: ' + walk.host + ' (' + walk.origin + ')');
   lines.push('Started: ' + new Date(walk.startedAt).toUTCString());
   lines.push('Pages walked: ' + matrix.pageCount);
@@ -1234,7 +1278,25 @@ function renderScore(result, bundle) {
 function renderPayload(result, bundle) {
   var list = $('payloadList');
   list.textContent = '';
-  $('payloadEmpty').hidden = bundle.issues.length > 0;
+  /* The "look complete" line is earned, not default: it shows only
+   * when at least one purchase/checkout event was actually observed
+   * AND no issue was raised on it. With zero observed purchases the
+   * honest line is "nothing to validate yet" — a homepage audit must
+   * never claim its (unobserved) purchase payloads are complete. */
+  var observed = 0;
+  if (Q && typeof Q.purchaseEventsObserved === 'function') {
+    observed = qCall(function () { return Q.purchaseEventsObserved(result); }) || 0;
+  }
+  var emptyEl = $('payloadEmpty');
+  if (bundle.issues.length > 0) {
+    emptyEl.hidden = true;
+  } else if (observed > 0) {
+    emptyEl.hidden = false;
+    emptyEl.textContent = 'Purchase and checkout payloads look complete on this page.';
+  } else {
+    emptyEl.hidden = false;
+    emptyEl.textContent = 'No purchase or checkout event was observed on this page — nothing to validate yet. Audit the thank-you page after a test order.';
+  }
   bundle.issues.forEach(function (issue) {
     var sev = String(issue.severity || 'low').toLowerCase();
     if (sev === 'error') sev = 'high';
@@ -1255,6 +1317,7 @@ function renderPayload(result, bundle) {
 function consentLabel(v) {
   if (v === true || v === 'granted') return ['granted', 'granted'];
   if (v === false || v === 'denied') return ['denied', 'denied'];
+  if (v === 'not required') return ['not required', 'unseen'];
   return ['not seen', 'unseen'];
 }
 
@@ -1575,12 +1638,12 @@ function renderStackSummary(result) {
 
   if (!result.stackCtx) {
     note.textContent = 'Stack data unavailable on this page.';
-    return;
+    return [];
   }
   var matcher = getPopupStackMatcher();
   if (!matcher) {
     note.textContent = 'Stack profiler unavailable in this build.';
-    return;
+    return [];
   }
   var detections = [];
   try { detections = matcher.match(result.stackCtx) || []; } catch (e) { detections = []; }
@@ -1601,12 +1664,50 @@ function renderStackSummary(result) {
   } else {
     note.textContent = 'No technologies in the current dataset matched this page.';
   }
+  return detections;
+}
+
+/* ---------- Shopify checkout (v3.3.0) ---------- */
+
+/*
+ * renderShopify mirrors the side panel's section (panel.js): the
+ * checkout era, the signals that proved Shopify, and the deadline
+ * note — plus, on a checkout sandbox page, the Web Pixels explainer
+ * that replaces the "not found" verdict. Hidden on non-Shopify pages.
+ */
+function renderShopify(result, shopifyInfo) {
+  var sec = $('shopifySection');
+  var wrap = $('shopifyBox');
+  wrap.textContent = '';
+  if (!shopifyInfo || !shopifyInfo.isShopify) { sec.hidden = true; return; }
+  sec.hidden = false;
+  var card = el('div', 'signal-card');
+  if (shopifyInfo.checkoutSandbox) {
+    var srow = el('div', 'state-row');
+    srow.appendChild(el('span', 'state-name', 'Checkout sandbox'));
+    srow.appendChild(el('span', 'state-val unseen', 'pixels not observable here'));
+    card.appendChild(srow);
+    if (shopifyInfo.sandboxNote) {
+      card.appendChild(el('p', 'q-note', String(shopifyInfo.sandboxNote)));
+    }
+  }
+  if (shopifyInfo.checkoutEra) {
+    var row = el('div', 'state-row');
+    row.appendChild(el('span', 'state-name', 'Checkout era'));
+    row.appendChild(el('span', 'state-val granted', String(shopifyInfo.checkoutEra)));
+    card.appendChild(row);
+  }
+  (shopifyInfo.signals || []).forEach(function (x) {
+    card.appendChild(el('p', 'evidence-line', String(x)));
+  });
+  if (shopifyInfo.note) card.appendChild(el('p', 'q-note', String(shopifyInfo.note)));
+  wrap.appendChild(card);
 }
 
 function saveLastAudit(result) {
   if (!chrome.storage || !chrome.storage.local) return;
   var obj = {};
-  obj[LAST_AUDIT_KEY] = result;
+  obj[LAST_AUDIT_KEY] = storedAuditCopy(result);
   chrome.storage.local.set(obj, function () { void chrome.runtime.lastError; });
 }
 

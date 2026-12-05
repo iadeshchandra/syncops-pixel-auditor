@@ -1,5 +1,5 @@
 /*
- * SyncOps Pixel Auditor — v2.1 quality-layer checks (node, no dependencies).
+ * Pixel Lens by SyncOps — v2.1 quality-layer checks (node, no dependencies).
  *
  * Covers quality.js (payload validation, Consent Mode v2 decoding, dedup
  * readiness, the published health-score rubric, before/after diff, CSV/JSON
@@ -201,6 +201,177 @@ c = Q.decodeConsent(auditWith({ gaRequests: [GA + '&en=page_view'] }));
 check('no gcs/gcd anywhere -> present:false + the honest note',
   c.present === false && c.notes.includes('No Consent Mode signals seen on this page load'),
   JSON.stringify(c));
+
+section('decodeConsent — gcd 2026 vectors (13 prefix + the full letter set)');
+/* The pre-fix decoder required a ^11 prefix and knew only t/p: the most
+ * common post-Accept state (…r1r1r1r5) decoded as all-"not seen", and
+ * 13… traffic did not decode at all. Every vector below FAILS on the
+ * old code. */
+function gcdStates(gcd) {
+  return Q.decodeConsent(auditWith({ gaRequests: [GA + '&en=page_view&gcd=' + gcd] })).states;
+}
+function allState(states, v) {
+  return ['ad_storage', 'analytics_storage', 'ad_user_data', 'ad_personalization']
+    .every(t => states[t] === v);
+}
+check('gcd 13r1r1r1r5 (2026 post-Accept) -> all four granted',
+  allState(gcdStates('13r1r1r1r5'), 'granted'), JSON.stringify(gcdStates('13r1r1r1r5')));
+check('gcd 11r1r1r1r5 (same letters, 11 prefix) -> all four granted',
+  allState(gcdStates('11r1r1r1r5'), 'granted'), JSON.stringify(gcdStates('11r1r1r1r5')));
+check('gcd 13p1p1p1p5 -> all four denied',
+  allState(gcdStates('13p1p1p1p5'), 'denied'), JSON.stringify(gcdStates('13p1p1p1p5')));
+check('gcd 13q1q1q1q5 -> all four denied',
+  allState(gcdStates('13q1q1q1q5'), 'denied'), JSON.stringify(gcdStates('13q1q1q1q5')));
+check('gcd 13v1v1v1v5 -> all four granted',
+  allState(gcdStates('13v1v1v1v5'), 'granted'), JSON.stringify(gcdStates('13v1v1v1v5')));
+check('gcd 13u1u1u1u5 -> all four denied',
+  allState(gcdStates('13u1u1u1u5'), 'denied'), JSON.stringify(gcdStates('13u1u1u1u5')));
+check('gcd 13m1m1m1m5 -> all four denied',
+  allState(gcdStates('13m1m1m1m5'), 'denied'), JSON.stringify(gcdStates('13m1m1m1m5')));
+check('gcd 13n1n1n1n5 -> all four granted',
+  allState(gcdStates('13n1n1n1n5'), 'granted'), JSON.stringify(gcdStates('13n1n1n1n5')));
+check('gcd 13l1l1l1l5 -> all four unset',
+  allState(gcdStates('13l1l1l1l5'), 'unset'), JSON.stringify(gcdStates('13l1l1l1l5')));
+check('mixed gcd 13t1q1v1m5 -> granted, denied, granted, denied',
+  (() => {
+    const s = gcdStates('13t1q1v1m5');
+    return s.ad_storage === 'granted' && s.analytics_storage === 'denied' &&
+      s.ad_user_data === 'granted' && s.ad_personalization === 'denied';
+  })(), JSON.stringify(gcdStates('13t1q1v1m5')));
+check('last request wins: deny then grant -> granted, and the change is flagged',
+  (() => {
+    const cc = Q.decodeConsent(auditWith({ gaRequests: [
+      GA + '&en=page_view&gcd=11p1p1p1p5',
+      GA + '&en=page_view&gcd=11t1t1t1t1'
+    ] }));
+    return cc.present && cc.states.ad_storage === 'granted' &&
+      cc.notes.some(n => n.includes('changed during this page load'));
+  })());
+check('last request wins the other way: grant then deny -> denied',
+  (() => {
+    const cc = Q.decodeConsent(auditWith({ gaRequests: [
+      GA + '&en=page_view&gcd=11t1t1t1t1',
+      GA + '&en=page_view&gcd=11p1p1p1p5'
+    ] }));
+    return cc.states.ad_storage === 'denied';
+  })());
+check('lowercase gcs g100 decodes (case-insensitive)',
+  consentFor('&en=page_view&gcs=g100').states.ad_storage === 'denied');
+check('gcs G1-- means "not required", not "not seen"',
+  (() => {
+    const cc = consentFor('&en=page_view&gcs=G1--');
+    return cc.present && cc.states.ad_storage === 'not required' &&
+      cc.states.analytics_storage === 'not required';
+  })());
+
+section('checkoutSandbox — Shopify checkout pages are not "not found"');
+function sandboxAudit(over) {
+  return auditWith(Object.assign({
+    url: 'https://shop.example/checkouts/abc123/thank_you',
+    stackCtx: {
+      globalsPresent: ['Shopify'], srcs: [], resourceUrls: [],
+      meta: {}, cookieNames: [], domSelectorsPresent: []
+    }
+  }, over || {}));
+}
+check('checkout URL + Shopify global -> sandbox true, with the Web Pixels note',
+  (() => {
+    const s = Q.checkoutSandbox(sandboxAudit());
+    return s.sandbox === true && s.isShopify === true && s.note.includes('Web Pixels');
+  })(), JSON.stringify(Q.checkoutSandbox(sandboxAudit())));
+check('checkout URL + Web Pixels manager in resources -> sandbox true (no global needed)',
+  (() => {
+    const s = Q.checkoutSandbox(sandboxAudit({
+      stackCtx: {
+        globalsPresent: [], srcs: ['https://cdn.shopify.com/web-pixels-manager.js'],
+        resourceUrls: [], meta: {}, cookieNames: [], domSelectorsPresent: []
+      }
+    }));
+    return s.sandbox === true && s.isShopify === true;
+  })());
+check('checkout URL but NO Shopify evidence -> not a sandbox (URL alone is never enough)',
+  Q.checkoutSandbox(sandboxAudit({
+    stackCtx: {
+      globalsPresent: [], srcs: [], resourceUrls: [],
+      meta: {}, cookieNames: [], domSelectorsPresent: []
+    }
+  })).sandbox === false);
+check('storefront URL + Shopify global -> not a sandbox (not a checkout page)',
+  Q.checkoutSandbox(sandboxAudit({ url: 'https://shop.example/products/hoodie' })).sandbox === false);
+check('shopifyCheck carries the sandbox verdict',
+  (() => {
+    const s = Q.shopifyCheck(sandboxAudit(), []);
+    return s.isShopify === true && s.checkoutSandbox === true &&
+      typeof s.sandboxNote === 'string' && s.sandboxNote.length > 0;
+  })());
+check('non-Shopify page -> not Shopify, not a sandbox',
+  (() => {
+    const s = Q.shopifyCheck(auditWith({ url: 'https://shop.example/checkouts/abc' }), []);
+    return s.isShopify === false && s.checkoutSandbox === false;
+  })());
+
+section('purchaseEventsObserved — the payload line is earned');
+check('no purchase/checkout events observed -> 0',
+  Q.purchaseEventsObserved(auditWith({})) === 0);
+check('one GA4 purchase in eventParams -> 1',
+  Q.purchaseEventsObserved(auditWith({
+    eventParams: [{ sigId: 'google', event: 'Purchase', params: { value: 10, currency: 'USD', transaction_id: 'T1', __itemsCount: 1 } }]
+  })) === 1);
+check('purchase in a GA request counts too',
+  Q.purchaseEventsObserved(auditWith({
+    gaRequests: [GA + '&en=purchase&epn.value=42.5&ep.currency=EUR&ep.transaction_id=T9&pr1=idA']
+  })) === 1);
+check('add_to_cart and begin_checkout count (the section judges them)',
+  Q.purchaseEventsObserved(auditWith({
+    eventParams: [
+      { sigId: 'google', event: 'AddToCart', params: {} },
+      { sigId: 'google', event: 'InitiateCheckout', params: {} }
+    ]
+  })) === 2);
+check('PageView alone does not count',
+  Q.purchaseEventsObserved(auditWith({
+    eventParams: [{ sigId: 'meta', event: 'PageView', params: {} }],
+    gaRequests: [GA + '&en=page_view']
+  })) === 0);
+
+section('healthScore — silent rule: blocked tags and sandbox pages are exempt');
+check('a blocked tag with eventCapable:true loses nothing silent (score 100)',
+  (() => {
+    const hs = Q.healthScore(auditWith({
+      gaRequests: [GA + '&en=page_view&gcs=G111'],
+      tags: [{
+        id: 'meta', name: 'Meta', category: 'Ad platform', found: true,
+        signals: { global: false, script: true, network: false },
+        scriptUrls: ['https://connect.facebook.net/en_US/fbevents.js'],
+        groups: [], ids: [], events: [], warnings: [], eventCapable: true
+      }]
+    }), []);
+    return hs.score === 100;
+  })());
+check('a sandbox page with a found-but-eventless ad platform loses nothing silent',
+  (() => {
+    const hs = Q.healthScore(sandboxAudit({
+      gaRequests: [GA + '&en=page_view&gcs=G111'],
+      tags: [{
+        id: 'meta', name: 'Meta', category: 'Ad platform', found: true,
+        signals: { global: true, script: true, network: false },
+        scriptUrls: [], groups: [], ids: ['123'], events: [], warnings: [], eventCapable: true
+      }]
+    }), []);
+    return hs.score === 100;
+  })());
+check('sanity: the same tag on a normal page still loses −5 silent',
+  (() => {
+    const hs = Q.healthScore(auditWith({
+      gaRequests: [GA + '&en=page_view&gcs=G111'],
+      tags: [{
+        id: 'meta', name: 'Meta', category: 'Ad platform', found: true,
+        signals: { global: true, script: true, network: true },
+        scriptUrls: [], groups: [], ids: ['123'], events: [], warnings: [], eventCapable: true
+      }]
+    }), []);
+    return hs.score === 95;
+  })());
 
 section('decodeConsent — firedWhileDenied');
 c = Q.decodeConsent(auditWith({

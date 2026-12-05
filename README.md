@@ -1,4 +1,4 @@
-# SyncOps Pixel Auditor
+# Pixel Lens by SyncOps
 
 A Chrome extension (Manifest V3) that audits the browser pixels, tags and
 technology stack on the page you are looking at — the honest way: it

@@ -1,5 +1,5 @@
 /*
- * SyncOps Pixel Auditor — live-watch bridge (v3).
+ * Pixel Lens by SyncOps — live-watch bridge (v3).
  *
  * Registered as an ISOLATED-world content script while the user is
  * watching live events. watcher.js runs in the MAIN world — where the
