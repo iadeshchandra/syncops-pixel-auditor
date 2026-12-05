@@ -1,4 +1,4 @@
-# Pixel Lens — Chrome Web Store listing pack (v3.3.0, submission-ready)
+# Pixel Lens — Chrome Web Store listing pack (v3.3.1, submission-ready)
 
 Prepared for the owner's store submission. **Not submitted.** Publishing needs
 the owner's $5 one-time Chrome Web Store developer registration on his own
@@ -311,7 +311,7 @@ otherwise show.
    runtime grants, removal on stop) is the answer.
 5. Review typically takes a few days.
 
-**Status: listing pack rewritten and ready for v3.3.0; developer
+**Status: listing pack rewritten and ready for v3.3.1; developer
 registration and submission are the owner's steps, deliberately not
 started.**
 

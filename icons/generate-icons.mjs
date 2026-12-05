@@ -1,21 +1,33 @@
 /*
- * Icon generator for Pixel Lens by SyncOps.
+ * TAG-VARIANT candidate for the Pixel Lens mark (2026-12-05).
  *
- * Dependency-free: rasterises the emerald "pulse" mark on a deep-navy rounded
- * square at 4x supersampling, then encodes real PNGs with node's built-in
- * zlib (hand-rolled IHDR/IDAT/IEND chunks + CRC32). No canvas, no ImageMagick.
+ * Idea taken from the helper logos: Google Tag Assistant is a TAG shape with
+ * a magnifier on it; Meta Pixel Helper is a solid square with white </>;
+ * Pinterest Tag Helper is its platform mark (pin) flanked by < >. The shared
+ * formula: ONE container shape + ONE inspect/code element, flat, two colours.
  *
+ * This variant applies it to Pixel Lens: the container IS a tag silhouette
+ * (navy, pointed right end, punched hole), the inspect element is the emerald
+ * lens, and the pixels live inside the lens — tag + lens + pixels, two
+ * colours, nothing borrowed (no Meta blue, no Pinterest pin, no Google blue).
+ *
+ * This is the SHIPPED Pixel Lens mark (owner pick 2026-12-05): the container
+ * IS a tag silhouette (navy, pointed right end, punched hole), the inspect
+ * element is the emerald lens, and the pixels live inside the lens — tag +
+ * lens + pixels, two colours. Writes the shipped icons in this folder.
  * Run: node icons/generate-icons.mjs
  */
 import { deflateSync } from 'node:zlib';
-import { writeFileSync } from 'node:fs';
+import { writeFileSync, mkdirSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
 
 const NAVY = [2, 6, 23];        // #020617
 const EMERALD = [52, 211, 153]; // #34d399
+const EMERALD_DIM = [16, 185, 129]; // #10b981
+const EMERALD_DEEP = [5, 150, 105]; // #059669
 
-/* ---------- PNG encoding ---------- */
+/* ---------- PNG encoding (same as generate-icons.mjs) ---------- */
 
 const CRC_TABLE = (() => {
   const table = new Int32Array(256);
@@ -46,11 +58,11 @@ function encodePNG(size, rgba) {
   const ihdr = Buffer.alloc(13);
   ihdr.writeUInt32BE(size, 0);
   ihdr.writeUInt32BE(size, 4);
-  ihdr[8] = 8;  // bit depth
-  ihdr[9] = 6;  // colour type RGBA
+  ihdr[8] = 8;
+  ihdr[9] = 6;
   const raw = Buffer.alloc(size * (size * 4 + 1));
   for (let y = 0; y < size; y++) {
-    raw[y * (size * 4 + 1)] = 0; // filter: none
+    raw[y * (size * 4 + 1)] = 0;
     rgba.copy(raw, y * (size * 4 + 1) + 1, y * size * 4, (y + 1) * size * 4);
   }
   return Buffer.concat([
@@ -72,40 +84,78 @@ function distToSegment(px, py, x1, y1, x2, y2) {
   return Math.hypot(px - cx, py - cy);
 }
 
-function insideRoundedRect(x, y, s, r) {
-  const cx = Math.max(r, Math.min(s - r, x));
-  const cy = Math.max(r, Math.min(s - r, y));
-  return Math.hypot(x - cx, y - cy) <= r || (x >= r && x <= s - r) || (y >= r && y <= s - r);
+// Sign test for point-in-triangle.
+function sign(px, py, ax, ay, bx, by) {
+  return (px - bx) * (ay - by) - (ax - bx) * (py - by);
+}
+function inTriangle(px, py, ax, ay, bx, by, cx, cy) {
+  const d1 = sign(px, py, ax, ay, bx, by);
+  const d2 = sign(px, py, bx, by, cx, cy);
+  const d3 = sign(px, py, cx, cy, ax, ay);
+  const neg = d1 < 0 || d2 < 0 || d3 < 0;
+  const pos = d1 > 0 || d2 > 0 || d3 > 0;
+  return !(neg && pos);
 }
 
 function renderIcon(size) {
-  const SS = 4; // supersampling factor
+  const SS = 4;
   const S = size * SS;
-  const radius = S * 0.24;
-  const halfThick = S * 0.052;
-  // Pulse polyline, normalised to the canvas (matches the popup SVG mark).
-  const pts = [
-    [0.10, 0.56], [0.33, 0.56], [0.42, 0.30],
-    [0.56, 0.76], [0.65, 0.56], [0.90, 0.56]
-  ].map(([x, y]) => [x * S, y * S]);
+  const halfThick = S * 0.042; // lens ring / handle half-thickness
+
+  // Tag silhouette (axis-aligned, canvas space): rect + right point + hole.
+  const tagX0 = S * 0.06, tagX1 = S * 0.68;
+  const tagY0 = S * 0.24, tagY1 = S * 0.76;
+  const apexX = S * 0.94, apexY = S * 0.50;
+  const holeX = S * 0.18, holeY = S * 0.50, holeR = S * 0.045;
+
+  // Lens over the tag's left-centre.
+  const cx = S * 0.45, cy = S * 0.42, ringR = S * 0.17;
+  // Handle: shallow down-right, ends inside the tag's point.
+  const hx1 = cx + ringR * 0.9, hy1 = cy + ringR * 0.44;
+  const hx2 = S * 0.78, hy2 = S * 0.582;
+
+  // 2x2 pixel grid inside the lens.
+  const cell = S * 0.085, gap = S * 0.028;
+  const grid = [
+    { dx: -1, dy: -1, col: EMERALD },
+    { dx: 1, dy: -1, col: EMERALD_DIM },
+    { dx: -1, dy: 1, col: EMERALD_DEEP },
+    { dx: 1, dy: 1, col: null }, // outline-only pixel
+  ];
 
   const hi = new Float32Array(S * S * 4);
   for (let y = 0; y < S; y++) {
     for (let x = 0; x < S; x++) {
       const i = (y * S + x) * 4;
-      if (!insideRoundedRect(x + 0.5, y + 0.5, S, radius)) {
-        hi[i + 3] = 0; // transparent outside the rounded square
+      const px = x + 0.5, py = y + 0.5;
+      // Tag body?
+      const inRect = px >= tagX0 && px < tagX1 && py >= tagY0 && py < tagY1;
+      const inPoint = inTriangle(px, py, tagX1, tagY0, tagX1, tagY1, apexX, apexY);
+      const inHole = Math.hypot(px - holeX, py - holeY) < holeR;
+      if ((!inRect && !inPoint) || inHole) {
+        hi[i + 3] = 0; // transparent outside the tag / inside the hole
         continue;
       }
-      let d = Infinity;
-      for (let p = 0; p < pts.length - 1; p++) {
-        d = Math.min(d, distToSegment(x + 0.5, y + 0.5, ...pts[p], ...pts[p + 1]));
+      let col = NAVY;
+      // Pixel grid (inside the lens).
+      for (const g of grid) {
+        const gx0 = cx + g.dx * (cell / 2 + gap / 2) - cell / 2;
+        const gy0 = cy + g.dy * (cell / 2 + gap / 2) - cell / 2;
+        const inCell = px >= gx0 && px < gx0 + cell && py >= gy0 && py < gy0 + cell;
+        if (!inCell) continue;
+        if (g.col) { col = g.col; break; }
+        const border = S * 0.016;
+        const onEdge = px < gx0 + border || px >= gx0 + cell - border ||
+                       py < gy0 + border || py >= gy0 + cell - border;
+        if (onEdge) col = EMERALD;
+        break;
       }
-      const col = d <= halfThick ? EMERALD : NAVY;
+      // Lens ring + handle, emerald on the navy tag.
+      if (Math.abs(Math.hypot(px - cx, py - cy) - ringR) <= halfThick) col = EMERALD;
+      if (distToSegment(px, py, hx1, hy1, hx2, hy2) <= halfThick) col = EMERALD;
       hi[i] = col[0]; hi[i + 1] = col[1]; hi[i + 2] = col[2]; hi[i + 3] = 255;
     }
   }
-  // Box-downsample to final size.
   const out = Buffer.alloc(size * size * 4);
   for (let y = 0; y < size; y++) {
     for (let x = 0; x < size; x++) {
@@ -125,8 +175,10 @@ function renderIcon(size) {
 }
 
 const here = dirname(fileURLToPath(import.meta.url));
+const outDir = here;
+mkdirSync(outDir, { recursive: true });
 for (const size of [16, 32, 48, 128]) {
-  const file = join(here, `icon${size}.png`);
+  const file = join(outDir, `icon${size}.png`);
   writeFileSync(file, renderIcon(size));
   console.log(`wrote ${file}`);
 }
